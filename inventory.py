@@ -1,0 +1,186 @@
+"""Local inventory. Only read marker files and distribution metadata."""
+import ctypes
+import hashlib
+import os
+import re
+import sys
+from pathlib import Path
+
+from discovery import key
+
+HOME = Path.home()
+LOCAL = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData/Local"))
+ROAM = Path(os.environ.get("APPDATA", HOME / "AppData/Roaming"))
+
+
+def children(parent):
+    try:
+        return [p for p in parent.iterdir() if p.is_dir()]
+    except OSError:
+        return []
+
+
+def registry():
+    if os.name != "nt":
+        return
+    import winreg
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+            def subkeys(name):
+                try:
+                    with winreg.OpenKey(hive, name, 0, winreg.KEY_READ | view) as handle:
+                        return [winreg.EnumKey(handle, i) for i in range(winreg.QueryInfoKey(handle)[0])]
+                except OSError:
+                    return []
+            for vendor in subkeys(r"Software\Python"):
+                base = "Software\\Python\\" + vendor
+                for tag in subkeys(base):
+                    try:
+                        with winreg.OpenKey(hive, base + "\\" + tag + "\\InstallPath", 0,
+                                            winreg.KEY_READ | view) as handle:
+                            yield Path(winreg.QueryValue(handle, ""))
+                    except OSError:
+                        pass
+
+
+def candidates():
+    roots = [Path(sys.base_prefix), Path(sys.prefix), *registry()]
+    for var in ("VIRTUAL_ENV", "CONDA_PREFIX"):
+        if os.environ.get(var):
+            roots.append(Path(os.environ[var]))
+    for folder in os.get_exec_path():
+        p = Path(folder.strip('"'))
+        if not p.is_absolute() or "windowsapps" in folder.lower():
+            continue
+        if (p / "python.exe").is_file():
+            roots.append(p.parent if p.name.lower() == "scripts" else p)
+        if (p / "conda.exe").is_file():
+            roots.append(p.parent)
+    for parent in (HOME, LOCAL, Path(os.environ.get("ProgramData", "C:/ProgramData"))):
+        roots.extend(parent / name for name in ("anaconda3", "miniconda3", "miniforge3", "mambaforge"))
+    for folder in (LOCAL / "Programs/Python", HOME / "AppData/Local/Programs/Python",
+                   ROAM / "uv/python", HOME / ".virtualenvs",
+                   HOME / ".conda/envs", HOME / ".pyenv/pyenv-win/versions",
+                   LOCAL / "pypoetry/Cache/virtualenvs", HOME / "Envs", HOME / "venvs"):
+        roots.extend(children(folder))
+    try:
+        for line in (HOME / ".conda/environments.txt").read_text(encoding="utf-8-sig").splitlines():
+            if line.strip():
+                roots.append(Path(line.strip()))
+    except (OSError, UnicodeError):
+        pass
+    for root in dict.fromkeys(roots):
+        yield root
+        if (root / "conda-meta").is_dir():
+            yield from children(root / "envs")
+
+
+def windows_version(exe):
+    if os.name != "nt":
+        return ""
+    api = ctypes.windll.version
+    size = api.GetFileVersionInfoSizeW(str(exe), None)
+    if not size:
+        return ""
+    buf = ctypes.create_string_buffer(size)
+    info = ctypes.POINTER(ctypes.c_uint32)()
+    length = ctypes.c_uint()
+    if (api.GetFileVersionInfoW(str(exe), 0, size, buf)
+            and api.VerQueryValueW(buf, "\\", ctypes.byref(info), ctypes.byref(length))
+            and length.value >= 24):
+        a, b = info[4], info[5]
+        micro = (b >> 16) // 1000
+        return f"{a >> 16}.{a & 65535}.{micro}"
+    return ""
+
+
+def conda_records(path):
+    try:
+        for record in os.listdir(path / "conda-meta"):
+            if record.endswith(".json"):
+                fields = record[:-5].rsplit("-", 2)
+                if len(fields) == 3:
+                    yield fields[0], fields[1]
+    except OSError:
+        return
+
+
+def describe(folder):
+    p = Path(folder)
+    if not p.is_absolute() or not p.name or not p.is_dir():
+        return
+    cfg = p / "pyvenv.cfg"
+    py = p / "python.exe"
+    version, base, missing = "", False, ""
+    if cfg.is_file():
+        kind = "venv"
+        py = p / "Scripts/python.exe"
+        fields = {}
+        for line in cfg.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            k, _, v = line.partition("=")
+            fields[k.strip().lower()] = v.strip()
+        version = fields.get("version") or fields.get("version_info", "")
+        version = re.split(r"[^0-9.]", version)[0].rstrip(".")
+        home = fields.get("home")
+        if home and Path(home).is_absolute() and not (Path(home) / "python.exe").exists():
+            missing = "原始 Python 路徑已失效"
+    elif (p / "conda-meta/history").is_file():
+        kind = "conda"
+        version = next((v for n, v in conda_records(p) if n == "python"), "")
+        base = (p / "Scripts/conda.exe").is_file() or (p / "condabin/conda.bat").is_file()
+    elif py.is_file() and (p / "Lib/os.py").is_file() and not (p / "conda-meta").exists():
+        kind = "system"
+        version = windows_version(py)
+    else:
+        return
+    if not py.is_file():
+        missing = "找不到 python.exe"
+    name = "base" if base else p.name
+    if kind == "venv" and name.lower() in (".venv", "venv", ".env", "env"):
+        name = p.parent.name or name
+    return dict(id=hashlib.sha256(key(p).encode()).hexdigest()[:20], name=name,
+                path=str(p), exe=str(py), kind=kind, version=version, base=base,
+                issue=missing, current=key(p) == key(sys.prefix))
+
+
+def norm(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def packages(env):
+    root = Path(env["path"])
+    records = {}
+    if env["kind"] == "conda":
+        for name, version in conda_records(root):
+            records[norm(name)] = dict(name=name, version=version, source="conda")
+    folders = [(root / "Lib/site-packages", "pip")]
+    if env["kind"] == "system" and env["version"]:
+        tag = "".join(env["version"].split(".")[:2])
+        folders.append((ROAM / f"Python/Python{tag}/site-packages", "user"))
+    for folder, source in folders:
+        try:
+            files = os.listdir(folder)
+        except OSError:
+            continue
+        for info in files:
+            if not info.lower().endswith((".dist-info", ".egg-info")) or info.startswith(("~", "-")):
+                continue
+            name, _, version = info.rsplit(".", 1)[0].partition("-")
+            if info.endswith(".egg-info"):
+                try:
+                    meta = folder / info
+                    with (meta / "PKG-INFO" if meta.is_dir() else meta).open(encoding="utf-8", errors="replace") as f:
+                        for line in f:
+                            if line.startswith("Name: "):
+                                name = line[6:].strip()
+                            if line.startswith("Version: "):
+                                version = line[9:].strip()
+                                break
+                except OSError:
+                    pass
+            name = name.replace("_", "-")
+            k = norm(name)
+            if k in records and records[k]["source"] == "conda":
+                continue
+            records[k] = dict(name=name, version=version, source=source)
+    return sorted(records.values(), key=lambda x: x["name"].casefold())
