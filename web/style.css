@@ -70,3 +70,17 @@ footer{justify-content:flex-end;top:auto;bottom:0;border:0;border-top:1px solid 
 @media(max-width:1080px){:root{--side:176px}aside{padding:0 10px}.hero{background-size:29% auto,cover;background-position:right center,center}.stats button{padding:0 15px}.grid{grid-template-columns:minmax(0,1fr) 74px 91px 95px}.grid>:nth-child(4){display:none}.tabs button{padding:7px 8px}.search{width:215px}main{padding:24px 18px}header button{padding:8px 10px}h1{font-size:22px}}
 @media(max-width:920px){:root{--side:68px}.brand{font-size:0;margin:24px 8px}.brand img{width:32px}nav button{font-size:0;gap:0;padding:13px;justify-content:center}#pins,#host{display:none}.stats strong{font-size:28px}}
 @media(max-width:730px){:root{--side:0px}aside{position:static;width:100%;flex-direction:row;align-items:center;gap:8px;padding:5px 10px}nav{display:flex;flex:1;justify-content:space-around}.brand{margin:4px}.brand img{width:28px}nav button{width:auto;padding:10px}.hero{background-image:linear-gradient(110deg,#d9f5ee,#f2faf9);padding:18px}.stats{justify-content:space-between}.stats button{padding:0 0 0 8px}.stats span{font-size:11px}.stats svg{display:none}.stats strong{font-size:23px}header{flex-wrap:wrap;gap:7px}h1{width:78%}header button,.bar button{font-size:12px;padding:8px;gap:5px}.search{width:100%}.grid{grid-template-columns:minmax(0,1fr) 66px 65px;gap:5px;padding-inline:10px}.grid>:last-child{display:none}.identity{gap:8px}.identity b{font-size:14px}.tile{width:32px;height:35px}.line{padding:13px 10px;gap:4px}.line .muted{display:none}.line .ib{padding:4px}.tabs button{font-size:12px;padding:6px}.inside{padding:15px}h3 small{font-size:11px}.linked .soft{font-size:12px;padding:6px}}
+:root .panel{padding:20px 24px}.panel p,details p{margin:10px 0;line-height:1.8}.panel .field{margin-top:20px}
+details{margin:14px 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px}summary{cursor:pointer;color:var(--green);font-weight:600}
+textarea{width:100%;font:14px Consolas;padding:10px;border-radius:6px;border:1px solid #dde5ea}
+#modal .inside>label{display:block;margin-top:16px}
+@media(min-width:731px) and (max-width:920px){:root body aside{width:90px;padding:0 7px}:root body main{margin-left:90px}:root body nav button{font-size:11px;gap:4px;flex-direction:column;padding:9px 1px}:root body .brand{justify-content:center}}
+@media(max-width:730px){:root body aside{display:block}:root body .brand{display:none}:root body nav{display:grid;grid-template-columns:repeat(4,1fr)}:root body nav button{font-size:11px;flex-direction:column;gap:3px;padding:6px 0}}
+html[lang=en] .stats button{padding-inline:16px}html[lang=en] .stats button:first-child{padding-left:0}
+html[lang=en] aside button{font-size:13px;gap:8px}
+html[lang=en] header{flex-wrap:wrap}
+html[lang=en] .stats span{font-size:12px}
+.language{font-size:12px;background:none;color:#486073;padding:6px 8px}
+@media(max-width:1100px){html[lang=en] header button{padding:6px 8px;font-size:12px}html[lang=en] .hero{background-size:24% auto,cover}html[lang=en] .stats button{padding-inline:10px}}
+@media(max-width:920px){html[lang=en] body nav button{font-size:11px;white-space:normal;line-height:1.1}html[lang=en] .stats span svg{display:none}}
+@media(max-width:730px){html[lang=en] .hero{background-size:cover}html[lang=en] .stats button span{white-space:normal;text-align:left}header h1{width:65%}}

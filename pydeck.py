@@ -10,8 +10,13 @@ import threading
 import time
 import webbrowser
 import gpu
+import shared_env
+import records
+import cleanup
+import compatibility
+from language import ENGLISH, translate
 
-from discovery import ROOT, save
+from discovery import ROOT, load, save
 from inventory import packages
 from operations import build, LABELS, run
 from storage import duplicates, measure
@@ -27,18 +32,26 @@ class App:
 
     def launch(self, data, preview):
         env = self.ws.environment(data["id"])
-        argv = build(env, data, self.ws.options["tools"])
-        cmd = subprocess.list2cmdline(argv)
+        action = data["action"]
+        if action == "shared":
+            plan = shared_env.plan(self.ws, env, data)
+            if preview:
+                return plan
+            cmd = plan["cmd"]
+            if data.get("specs") != plan["specs"]:
+                raise ValueError("套件清單已變更，請重新預覽。")
+        else:
+            argv = build(env, data, self.ws.options["tools"])
+            cmd = subprocess.list2cmdline(argv)
         if preview:
             return dict(cmd=cmd)
         if data.get("cmd") != cmd:
             raise ValueError("指令已變更，請重新預覽。")
-        action = data["action"]
         with self.lock:
             if self.jobs and self.jobs[0]["state"] == "running":
                 raise ValueError("請等待目前的操作完成。")
-            job = dict(id=secrets.token_hex(6), name=LABELS[action],
-                       path=data["target"] if action == "create" else env["path"],
+            job = dict(id=secrets.token_hex(6), name="建立超集合" if action == "shared" else LABELS[action],
+                       path=plan["target"] if action == "shared" else data["target"] if action == "create" else env["path"],
                        cmd=cmd, state="running", log="", time=int(time.time()))
             self.jobs = [job] + self.jobs[:29]
 
@@ -46,6 +59,15 @@ class App:
             def output(line):
                 job["log"] = (job["log"] + line)[-32000:]
             try:
+                if action == "shared":
+                    shared_env.build_shared(self.ws, env, job, plan, output)
+                    job["state"] = "done"
+                    return
+                if action not in ("export", "check", "create"):
+                    with self.ws.lock:
+                        profiles = [p for p in self.ws.options.get("profiles", []) if p["id"] == env["id"]]
+                        for profile in profiles or [dict(path=env["project"], toolkit="")]:
+                            records.snapshot(env, profile["path"], profile["toolkit"], LABELS[action] + "前")
                 result = run(env, argv, output, action == "export")
                 if action == "export":
                     job.update(download=result, filename="environment.yml" if env["kind"] == "conda" else "requirements.txt")
@@ -63,10 +85,41 @@ class App:
     def api(self, name, data):
         self.last_seen = time.monotonic()
         ws = self.ws
+        if name != "status":
+            with ws.lock:
+                ws.options.update(load("options.json", {}))
         if name == "status":
             return dict(revision=ws.revision, scan=ws.status, latest=self.jobs[0] if self.jobs else None)
         if name == "state":
-            return ws.snapshot()
+            return dict(**ws.snapshot(), translations=ENGLISH)
+        if name == "language":
+            with ws.lock:
+                ws.options["lang"] = "en" if data.get("lang") == "en" else "zh"
+                save("options.json", ws.options)
+                return ws.options["lang"]
+        if name == "union":
+            return shared_env.union(ws)
+        if name == "retire":
+            with ws.lock:
+                if self.jobs and self.jobs[0]["state"] == "running":
+                    raise ValueError("仍有套件操作進行中。")
+                cleanup.retire(ws, ws.environment(data["id"]), data)
+                return ws.snapshot()
+        if name == "records":
+            return load("records.json", [])
+        if name == "record":
+            return records.record(data["key"])
+        if name == "snapshot":
+            with ws.lock:
+                e = ws.environment(data["id"])
+                return records.snapshot(e, e["project"], "", "手動備份")
+        if name == "restore":
+            entry = records.record(data["key"])
+            return self.api("profile", entry)
+        if name == "useShared":
+            with ws.lock:
+                shared_env.use_shared(ws, Path(data["path"]), ws.environment(data["id"]), data.get("toolkit", ""))
+                return ws.snapshot()
         if name == "gpu":
             return gpu.report(ws.data["envs"])
         if name == "terminal":
@@ -85,12 +138,15 @@ class App:
                     e = ws.environment(data["id"])
                     if e["issue"]:
                         raise ValueError(e["issue"])
+                    if e["id"] == ws.options.get("shared"):
+                        compatibility.check(folder, e)
                     toolkit = data.get("toolkit", "")
                     if toolkit and not any(k["path"] == toolkit and k["compiler"] for k in gpu.toolkits()):
                         raise ValueError("請選擇有效的 Toolkit。")
                     profiles.insert(0, dict(path=str(folder), id=e["id"], toolkit=toolkit))
                     ws.known.add(str(folder))
                     ws.refresh()
+                records.before_link(ws, folder, "變更連結前" if name == "profile" else "解除連結前")
                 ws.options["profiles"] = profiles
                 save("options.json", ws.options)
                 return ws.snapshot()
@@ -199,12 +255,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers["Content-Length"])
-            if not 0 <= size <= 65536:
+            if not 0 <= size <= 1048576:
                 raise ValueError("請求過長。")
             data = json.loads(self.rfile.read(size))
             value = self.server.app.api(self.path[5:], data)
         except Exception as exc:
-            return self.reply(dict(error=str(exc) or "請重新整理後再試。"), status=400)
+            message = str(exc) or "請重新整理後再試。"
+            if self.server.app.ws.options.get("lang") == "en":
+                message = translate(message)
+            return self.reply(dict(error=message), status=400)
         self.reply(value)
 
 

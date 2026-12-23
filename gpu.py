@@ -87,6 +87,6 @@ def terminal(env, toolkit, project=None):
         if env["kind"] == "conda":
             variables.update(CONDA_PREFIX=str(root), CONDA_DEFAULT_ENV=env["name"])
     variables["PATH"] = os.pathsep.join(folders + [variables.get("PATH", "")])
-    subprocess.Popen([str(SYSTEM / "cmd.exe"), "/D", "/K", "echo PyDeck ^| Python and CUDA paths are set for this window."],
+    subprocess.Popen([str(SYSTEM / "cmd.exe"), "/D", "/K", "echo PyDeck - Python and CUDA paths are set for this window."],
                      creationflags=subprocess.CREATE_NEW_CONSOLE, env=variables,
                      cwd=project or (env["project"] if env else Path.home()))

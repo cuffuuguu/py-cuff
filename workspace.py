@@ -122,7 +122,7 @@ class Workspace:
 
     def refresh(self):
         with self.lock:
-            self.known = {str(p) for p in [*self.known, *candidates()] if Path(p).is_dir()}
+            self.known = {str(p) for p in [*self.known, *load("index.json", []), *candidates()] if os.path.isdir(p)}
             self.data = collect(self.known)
             self.revision += 1
             save("index.json", sorted(self.known))

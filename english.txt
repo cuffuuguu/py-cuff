@@ -1,0 +1,332 @@
+專案與環境|Workspace
+共用超集合|Shared environment
+環境快照|Snapshots
+設定檔|Config files
+路徑管理|Paths
+CUDA 管理|CUDA
+重複套件|Duplicates
+操作紀錄|Activity
+全部|All
+其他專案|Other projects
+待檢查|Issues
+使用者|User
+複製路徑|Copy path
+開啟資料夾|Open folder
+已釘選|Pinned
+在環境中點選圖釘|Pin an environment
+即可快速開啟|for quick access
+本機連線|Local connection
+掃描環境|Scan
+建立環境|New environment
+連結專案|Link project
+選擇環境與 Toolkit|Select runtime
+掃描資料夾|Scan folders
+環境變數|variables
+指定工具路徑|Set tool paths
+重新比對|Compare again
+重新讀取已知位置|Refresh known locations
+本機索引|Local index
+更新|Update
+掃描本機磁碟|Scan local drives
+Python 環境|Environments
+Python 版本|Python versions
+環境|Environment
+版本|Version
+專案|Project
+全域|Global
+Python 相關|Python tools
+異常|Issues
+搜尋名稱、版本或路徑|Name, version or path
+搜尋檔名或路徑|File name or path
+搜尋路徑或指令|Path or command
+搜尋快照|Search snapshots
+搜尋專案|Search projects
+搜尋環境或 GPU 套件|Environment or GPU package
+搜尋套件|Search packages
+搜尋操作紀錄|Search activity
+複製檔案路徑|Copy file path
+開啟所在資料夾|Open containing folder
+用記事本編輯|Edit in Notepad
+找不到符合條件的項目。可改用「掃描環境」加入資料夾。|No matches. Scan a folder to discover more environments.
+名稱與路徑|Name and path
+類型|Type
+快速操作|Actions
+未找到|Not found
+複製|Copy
+依修改時間排序|Recently changed first
+使用記事本編輯|Edit in Notepad
+工具執行檔|Executables
+本工具實際使用的位置|Resolved by PyDeck
+搜尋順序|search order
+啟動時的快照，修改後請重開 PyDeck|Restart PyDeck after editing PATH
+重複|Duplicate
+同名同版本|Matching versions
+組|groups
+版本相同仍可能有不同的編譯內容。點選套件可量測檔案與硬連結，已共用的檔案不應重複計算。新環境可使用 uv，讓工具透過快取重用套件。|Identical versions may have different builds. Select a package to measure files and hard links. Use uv to reuse cached packages in new environments.
+個環境|environments
+本次工作階段尚無符合的操作紀錄。|No matching activity in this session.
+正在讀取|Loading
+環境已失效|Environment unavailable
+開啟終端機|Open terminal
+編輯連結|Edit link
+解除連結|Unlink
+顯示卡與驅動程式|GPU and driver
+驅動回報|Driver reports
+驅動|Driver
+使用率|Load
+溫度|Temperature
+無法取得 NVIDIA 顯示卡狀態。|NVIDIA GPU status unavailable.
+依編譯器位置與 CUDA_PATH 辨識|Based on compiler location and CUDA_PATH
+優先|first
+搭配環境開啟終端機|Launch with environment
+環境內的 GPU 套件|GPU libraries
+只讀取版本資訊，尚未測試 GPU 執行能力|Metadata only. GPU execution untested.
+關閉|Close
+選擇資料夾|Choose folder
+確定|OK
+取消|Cancel
+沿用目前 PATH|Use current PATH
+連結現有環境|Link existing environment
+專案資料夾|Project folder
+選擇已存在的專案目錄|Select an existing project directory
+每個專案保留一組連結。共用同一環境的專案也會共用套件變更。既有連結會被更新，不改專案檔案。|One link per project. Package changes affect all linked projects. Saving replaces the link and leaves project files untouched.
+僅在新 CMD 視窗設定 PATH 與環境變數，不執行啟用腳本。請選擇信任的環境。|Sets variables and PATH in a new CMD session only. Activation scripts are skipped. Select a trusted environment.
+儲存連結|Save link
+開啟|Open
+環境已變更，請重新整理。|Environment changed. Refresh to continue.
+釘選|Pin
+終端機|Terminal
+套件管理|Packages
+路徑|Paths
+執行檔|executable
+環境目錄|Environment folder
+專案目錄|Project folder
+已連結專案|Linked project
+此目錄沒有辨識到設定檔。|No configuration files in this folder.
+依鎖定檔同步|Sync locked
+加入依賴|Add dependency
+移除依賴|Remove dependency
+環境工具|Tools
+檢查相依性|Check dependencies
+匯出依賴|Export
+儲存快照|Snapshot
+清理舊環境|Retire old venv
+環境資訊|Details
+安裝套件|Install package
+更新套件|Update package
+移除套件|Remove package
+安裝|Install
+此處只改環境。要修改 pyproject.toml，請回「環境資訊」操作專案依賴。|Changes here affect the environment only. Use Details to edit dependencies in pyproject.toml.
+搜尋|Search
+個套件|packages
+移除|Remove
+找不到套件|No matching packages
+確認操作|Review changes
+此操作會同步專案環境，可能移除額外套件或更新 pyproject.toml 與 uv.lock。|Sync may remove extra packages or change pyproject.toml and uv.lock.
+這是主環境或獨立 Python，變更可能影響其他程式。|This interpreter may be used by other applications.
+只在信任這個環境與套件來源時執行。|Only run commands in trusted environments with trusted package sources.
+執行指令|Run
+執行中|Running
+已完成|Completed
+失敗|Failed
+等待指令輸出|Waiting for output
+下載|Download
+正在量測套件清單內的檔案|Measuring files
+含硬連結|including hard links
+沒有可量測的檔案|No measurable files
+略過|Skipped
+項|entries
+依 RECORD 或 Conda 清單加總邏輯檔案大小。硬連結可能通往其他環境或快取。未納入目錄外檔案，數值不代表可釋放容量。|Logical size from RECORD or Conda manifests. Hard links may point to a shared cache. External files are skipped. Reclaimable size may differ.
+已儲存舊環境快照並切換至共用環境|Saved a snapshot and switched to the shared environment.
+已複製路徑|Path copied
+掃描環境與設定檔|Scan environments and configuration
+掃描範圍|Search folder
+留空掃描所有本機固定磁碟|Leave blank for all fixed drives
+預設順序|Default order
+包含隱藏的虛擬環境。略過連結、套件目錄與無法存取的資料夾。可在掃描期間繼續瀏覽。|Includes hidden environments. Skips links, package folders and inaccessible directories. You can keep browsing.
+開始掃描|Start scan
+只影響 PyDeck。留空使用自動偵測的位置。|Only affects PyDeck. Leave blank to detect automatically.
+儲存|Save
+解除專案連結|Unlink project
+保留專案檔案與 Python 環境。|Project files and Python environments will be preserved.
+建立方式|Environment manager
+新環境的完整路徑|New environment path
+選擇專案目錄，預設使用 .venv|Select a project folder to use .venv
+預覽指令|Preview command
+加入專案依賴|Add project dependency
+移除專案依賴|Remove project dependency
+套件名稱|Package name
+例如|e.g.
+版本（選填）|Version (optional)
+留空由套件管理器選擇|Leave blank for automatic selection
+使用工具|Manager
+已掃描|Scanned
+個目錄|folders
+找到|Found
+個候選位置|locations
+停止|Stop
+掃描停止|Scan stopped
+掃描完成|Scan finished
+，無法讀取|, unreadable
+連線中斷，請確認 PyDeck 仍在執行。|Disconnected. Make sure PyDeck is still running.
+全機共用超集合|Shared environment
+目前共用環境|Current shared environment
+檢視環境|Inspect
+從|From
+個環境彙整出|environments we found
+個 Python 套件。由 uv 在 Python 版本、專案需求和相依性允許的範圍內，優先選用最新版。|Python packages. uv prefers the newest versions compatible with Python, project requirements and dependencies.
+套件來源與例外|Sources and exclusions
+僅安裝有相容 wheel 的套件。略過 Conda 原生元件與管理工具。直接引用網址或本機檔案的套件不會自動上網尋找同名替代品。|Only compatible wheels are installed. Native Conda components and package managers are skipped. Direct and local dependencies are excluded from automatic lookups.
+沒有額外排除項目|No other exclusions
+檢視套件名稱與已安裝版本|Packages and installed versions
+共用環境的 Python|Shared interpreter
+遇到衝突時指定版本或排除套件|Resolve conflicts with pins or exclusions
+每行一條，例如|One per line, e.g.
+或|or
+。排除只取消直接要求，其他套件仍可能依賴它。|. An excluded package may still be required by another dependency.
+預設交給 uv 解析|Resolve with uv
+預覽建立與更新|Preview build
+專案切換|Switch projects
+保留原環境，僅更新 PyDeck 連結|Only PyDeck links change
+已共用|Shared
+路徑失效|Unavailable
+切換至超集合|Use shared
+確認建立共用超集合|Build shared environment
+確認後由 uv 向套件來源查詢名稱並下載套件，可能佔用大量磁碟空間。請先核對私人套件名稱及來源。|uv will query package sources and download packages. Check private names and available disk space first.
+新環境通過檢查後才更新既有共用連結。獨立專案需另按「切換至超集合」。不會刪除原環境。|Existing shared links are updated after validation. Select Use shared for other projects. Old environments are preserved.
+專案版本限制|Project constraints
+無|None
+需保留個別設定|Keep separate
+核對套件清單|Review packages
+檢視指令|Commands
+建立並檢查|Build and check
+僅保存版本清單與連結，不含套件檔案|Version lists and links only
+原始|Original
+切回只還原專案連結，套件內容須以原環境現況為準。環境已移除時只可下載清單。|Restore changes only the link. If the old environment is gone, only its inventory remains.
+切回原環境|Restore link
+移至資源回收筒|Move to Recycle Bin
+僅限已切換至超集合的專案。將移走整個虛擬環境，包含未列入套件清單的檔案。先備份並測試專案，確認其他程式未使用此環境。快照無法還原套件檔案。|Only for migrated projects. This moves the entire venv including unlisted files. Back up and test first. Close programs using it. Snapshots cannot restore files.
+我已在共用環境測試專案並備份資料|I backed up and tested this project in the shared environment.
+輸入上方完整路徑確認|Type the complete path to confirm
+原始 Python 路徑已失效|Base Python missing
+找不到 python.exe|Missing python.exe
+首次盤點|Initial inventory
+手動備份|Manual snapshot
+網路路徑|Network location
+無法存取|Unavailable
+專案使用動態或 Poetry 相依性|Dynamic or Poetry dependencies
+包含巢狀檔案、特殊參數或無法解析的需求|Nested files, options or unrecognized requirements
+需要 Python|Requires Python
+請個別檢查 Pipfile 或 Conda YAML|Review Pipfile or Conda YAML separately
+切換超集合前|Before switching
+更新超集合前|Before updating
+變更連結前|Before relinking
+解除連結前|Before unlinking
+匯出環境|Export
+建立超集合|Build shared environment
+指令已變更，請重新預覽。|The command changed. Preview it again.
+套件清單已變更，請重新預覽。|The inventory changed. Preview it again.
+請等待目前的操作完成。|Wait for the current operation to finish.
+仍有套件操作進行中。|A package operation is running.
+找不到本機資料夾。|Local folder not found.
+請先儲存專案。|Save the project first.
+請指定已存在的專案資料夾。|Select an existing project folder.
+請選擇有效的 Toolkit。|Choose a valid toolkit.
+檔案已移動，請重新整理。|The file moved. Refresh to continue.
+掃描進行中。|A scan is already running.
+找不到指定目錄，請輸入完整路徑。|Enter an existing absolute directory path.
+每行請填 name==版本 或 -name。|Enter name==version or -name on each line.
+不在索引中的套件名稱：|Unknown package name –
+沒有可解析的套件。|No packages to resolve.
+請先在「路徑管理」設定 uv.exe。|Set the uv.exe location in Paths first.
+請使用可用的獨立 Python 或 Conda 解譯器。|Select an available standalone Python or Conda interpreter.
+此版本已經建立，請重新預覽。|Already built. Preview again.
+請先建立共用超集合。|Create the shared environment first.
+找不到專案或共用環境。|Project or shared environment missing.
+此專案需保留獨立環境：|Keep this project separate –
+目前|current
+未安裝|not installed
+找不到快照。|Snapshot unavailable.
+只支援已轉移的專案 .venv 或 venv。|Only migrated .venv or venv directories can be retired.
+共用環境失效。|Shared environment unavailable.
+仍有專案連結到這個環境。|Some projects are still linked.
+原專案尚未切換到共用環境。|Switch the project to the shared environment first.
+啟動時此環境仍在使用。|This environment was active at startup.
+環境根目錄另有檔案，請手動檢查。|Unexpected files in the environment. Review them manually.
+不支援連結目錄。|Linked directories are unsupported.
+含外部或可編輯套件，請保留原環境。|Keep this environment. It contains external or editable packages.
+共用環境缺少：|Missing from the shared environment –
+請先完成專案測試，再輸入完整環境路徑。|Test the project and type the full environment path.
+目前的 Python 缺少 Send2Trash，已中止清理。|Cleanup cancelled. Send2Trash is unavailable.
+請輸入尚不存在的完整資料夾路徑，上層目錄須已存在。|Enter a new folder path under an existing directory.
+請選擇可用的 Python。|Select an available Python.
+環境已失效，請重新掃描。|Environment unavailable. Scan again.
+請輸入有效的套件名稱。|Enter a valid package name.
+請輸入一個有效的套件名稱與版本。|Enter a valid package name and version.
+找不到這個套件，請更新清單。|Package missing. Refresh the inventory.
+請使用原本的套件管理器操作。|Use the original package manager.
+核心元件受保護。|Core components are protected.
+套件來源不適用於這個環境。|This package source is unavailable for this environment.
+請重新整理後再試。|Refresh and try again.
+找不到|Missing
+請在「路徑管理」指定位置。|Set the location in Paths.
+外部來源|External dependency
+無法解析 pyproject.toml|Cannot parse pyproject.toml
+更新套件前|Before update
+移除套件前|Before removal
+安裝套件前|Before installation
+同步 uv 專案|Sync uv project
+移至資源回收筒前|Before recycling
+指令已變更，請重新預覽。|The command changed. Preview it again.
+套件清單已變更，請重新預覽。|The inventory changed. Preview it again.
+請等待目前的操作完成。|Wait for the current operation to finish.
+仍有套件操作進行中。|A package operation is running.
+找不到本機資料夾。|Local folder not found.
+請先儲存專案。|Save the project first.
+請指定已存在的專案資料夾。|Select an existing project folder.
+請選擇有效的 Toolkit。|Choose a valid toolkit.
+檔案已移動，請重新整理。|The file moved. Refresh to continue.
+掃描進行中。|A scan is already running.
+找不到指定目錄，請輸入完整路徑。|Enter an existing absolute directory path.
+每行請填 name==版本 或 -name。|Enter name==version or -name on each line.
+不在索引中的套件名稱：|Unknown package name –
+沒有可解析的套件。|No packages to resolve.
+請先在「路徑管理」設定 uv.exe。|Set the uv.exe location in Paths first.
+請使用可用的獨立 Python 或 Conda 解譯器。|Select an available standalone Python or Conda interpreter.
+此版本已經建立，請重新預覽。|Already built. Preview again.
+請先建立共用超集合。|Create the shared environment first.
+找不到專案或共用環境。|Project or shared environment missing.
+此專案需保留獨立環境：|Keep this project separate –
+目前|current
+未安裝|not installed
+找不到快照。|Snapshot unavailable.
+只支援已轉移的專案 .venv 或 venv。|Only migrated .venv or venv directories can be retired.
+共用環境失效。|Shared environment unavailable.
+仍有專案連結到這個環境。|Some projects are still linked.
+原專案尚未切換到共用環境。|Switch the project to the shared environment first.
+啟動時此環境仍在使用。|This environment was active at startup.
+環境根目錄另有檔案，請手動檢查。|Unexpected files in the environment. Review them manually.
+不支援連結目錄。|Linked directories are unsupported.
+含外部或可編輯套件，請保留原環境。|Keep this environment. It contains external or editable packages.
+共用環境缺少：|Missing from the shared environment –
+請先完成專案測試，再輸入完整環境路徑。|Test the project and type the full environment path.
+目前的 Python 缺少 Send2Trash，已中止清理。|Cleanup cancelled. Send2Trash is unavailable.
+請輸入尚不存在的完整資料夾路徑，上層目錄須已存在。|Enter a new folder path under an existing directory.
+請選擇可用的 Python。|Select an available Python.
+環境已失效，請重新掃描。|Environment unavailable. Scan again.
+請輸入有效的套件名稱。|Enter a valid package name.
+請輸入一個有效的套件名稱與版本。|Enter a valid package name and version.
+找不到這個套件，請更新清單。|Package missing. Refresh the inventory.
+請使用原本的套件管理器操作。|Use the original package manager.
+核心元件受保護。|Core components are protected.
+套件來源不適用於這個環境。|This package source is unavailable for this environment.
+請重新整理後再試。|Refresh and try again.
+找不到|Missing
+請在「路徑管理」指定位置。|Set the location in Paths.
+外部來源|External dependency
+無法解析 pyproject.toml|Cannot parse pyproject.toml
+更新套件前|Before update
+移除套件前|Before removal
+安裝套件前|Before installation
+同步 uv 專案|Sync uv project
+移至資源回收筒前|Before recycling

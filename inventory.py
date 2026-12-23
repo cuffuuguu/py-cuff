@@ -52,9 +52,9 @@ def candidates():
         p = Path(folder.strip('"'))
         if not p.is_absolute() or "windowsapps" in folder.lower():
             continue
-        if (p / "python.exe").is_file():
+        if os.path.isfile(p / "python.exe"):
             roots.append(p.parent if p.name.lower() == "scripts" else p)
-        if (p / "conda.exe").is_file():
+        if os.path.isfile(p / "conda.exe"):
             roots.append(p.parent)
     for parent in (HOME, LOCAL, Path(os.environ.get("ProgramData", "C:/ProgramData"))):
         roots.extend(parent / name for name in ("anaconda3", "miniconda3", "miniforge3", "mambaforge"))
