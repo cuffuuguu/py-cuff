@@ -1,0 +1,204 @@
+"""PyDeck • loopback-only launcher, Python 3.9+, standard library."""
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import threading
+import time
+import webbrowser
+
+from discovery import ROOT, save
+from inventory import packages
+from operations import build, LABELS, run
+from workspace import Workspace
+
+
+class App:
+    def __init__(self):
+        self.ws = Workspace()
+        self.jobs = []
+        self.lock = threading.Lock()
+        self.last_seen = time.monotonic()
+
+    def launch(self, data, preview):
+        env = self.ws.environment(data["id"])
+        argv = build(env, data, self.ws.options["tools"])
+        cmd = subprocess.list2cmdline(argv)
+        if preview:
+            return dict(cmd=cmd)
+        if data.get("cmd") != cmd:
+            raise ValueError("指令已變更，請重新預覽。")
+        action = data["action"]
+        with self.lock:
+            if self.jobs and self.jobs[0]["state"] == "running":
+                raise ValueError("請等待目前的操作完成。")
+            job = dict(id=secrets.token_hex(6), name=LABELS[action],
+                       path=data["target"] if action == "create" else env["path"],
+                       cmd=cmd, state="running", log="", time=int(time.time()))
+            self.jobs = [job] + self.jobs[:29]
+
+        def execute():
+            def output(line):
+                job["log"] = (job["log"] + line)[-32000:]
+            try:
+                result = run(env, argv, output, action == "export")
+                if action == "export":
+                    job.update(download=result, filename="environment.yml" if env["kind"] == "conda" else "requirements.txt")
+                if action == "create":
+                    with self.ws.lock:
+                        self.ws.known.add(job["path"])
+                        self.ws.refresh()
+                job["state"] = "done"
+            except Exception as exc:
+                output("\n" + str(exc))
+                job["state"] = "failed"
+        threading.Thread(target=execute, daemon=True).start()
+        return job
+
+    def api(self, name, data):
+        self.last_seen = time.monotonic()
+        ws = self.ws
+        if name == "status":
+            return dict(revision=ws.revision, scan=ws.status, latest=self.jobs[0] if self.jobs else None)
+        if name == "state":
+            return ws.snapshot()
+        if name == "refresh":
+            ws.refresh()
+            return ws.snapshot()
+        if name == "scan":
+            ws.start_scan(data.get("path", "").strip())
+            return ws.status
+        if name == "stop":
+            ws.stop.set()
+            return {}
+        if name == "packages":
+            return packages(ws.environment(data["id"]))
+        if name == "jobs":
+            return self.jobs
+        if name in ("preview", "run"):
+            return self.launch(data, name == "preview")
+        if name in ("pin", "tools"):
+            with ws.lock:
+                if name == "pin":
+                    ident = data["id"]
+                    pins = ws.options["pins"]
+                    if ident in pins:
+                        pins.remove(ident)
+                    else:
+                        ws.environment(ident)
+                        pins.append(ident)
+                else:
+                    tools = {}
+                    for tool in ("uv", "conda"):
+                        value = data.get(tool, "").strip().strip('"')
+                        if value:
+                            p = Path(value)
+                            if not p.is_absolute() or not p.is_file() or p.name.lower() != tool + ".exe":
+                                raise ValueError(f"請指定有效的 {tool}.exe 完整路徑。")
+                            tools[tool] = str(p)
+                    ws.options["tools"] = tools
+                save("options.json", ws.options)
+                return ws.snapshot()
+        if name == "browse":
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            try:
+                return filedialog.askdirectory(parent=root, title="選擇資料夾").replace("/", "\\")
+            finally:
+                root.destroy()
+        if name in ("folder", "edit", "variables"):
+            system = Path(os.environ["SYSTEMROOT"]) / "System32"
+            if name == "variables":
+                subprocess.Popen([str(system / "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"], cwd=system)
+            elif name == "edit":
+                p = data["path"]
+                if not any(f["path"] == p for f in ws.data["configs"]) or not Path(p).is_file():
+                    raise ValueError("檔案已移動，請重新整理。")
+                subprocess.Popen([str(system / "notepad.exe"), p])
+            else:
+                p = Path(data["path"])
+                if not p.is_absolute() or not p.is_dir() or str(p).startswith("\\\\"):
+                    raise ValueError("找不到本機資料夾。")
+                os.startfile(str(p))
+            return {}
+        raise ValueError("無效的請求。")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, body, mime="application/json", status=200):
+        if mime == "application/json":
+            body = json.dumps(body, ensure_ascii=False)
+        payload = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_GET(self):
+        files = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+                 "/style.css": ("style.css", "text/css"), "/art.svg": ("art.svg", "image/svg+xml"),
+                 "/logo.svg": ("logo.svg", "image/svg+xml")}
+        if self.path not in files or self.headers.get("Host") != self.server.host:
+            return self.send_error(404)
+        file, mime = files[self.path]
+        content = (ROOT / "web" / file).read_text(encoding="utf-8")
+        self.reply(content.replace("__TOKEN__", self.server.token), mime)
+
+    def do_POST(self):
+        if (self.headers.get("Host") != self.server.host or
+                self.headers.get("Origin") != "http://" + self.server.host or
+                self.headers.get("X-PyDeck") != self.server.token or
+                not self.path.startswith("/api/")):
+            return self.send_error(403)
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 0 <= size <= 65536:
+                raise ValueError("請求過長。")
+            data = json.loads(self.rfile.read(size))
+            value = self.server.app.api(self.path[5:], data)
+        except Exception as exc:
+            return self.reply(dict(error=str(exc) or "請重新整理後再試。"), status=400)
+        self.reply(value)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.app = app = App()
+        server.token = secrets.token_urlsafe()
+        server.host = "127.0.0.1:%d" % server.server_port
+        url = "http://" + server.host + "/"
+        print("PyDeck  " + url + "   (Ctrl+C to exit)", flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        if not app.ws.options.get("full"):
+            app.ws.start_scan("")
+        server.timeout = 2
+        while True:
+            server.handle_request()
+            if (not args.no_browser and time.monotonic() - app.last_seen > 150
+                    and not app.ws.status.get("active") and not any(j["state"] == "running" for j in app.jobs)):
+                break
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

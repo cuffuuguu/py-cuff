@@ -4,10 +4,18 @@ import json
 import os
 from pathlib import Path
 import stat
-import sys
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".pydeck"
+CONFIGS = {"pyproject.toml", "uv.toml", "uv.lock", ".python-version", "pipfile", "pipfile.lock",
+           "poetry.lock", "pdm.lock", "environment.yml", "environment.yaml", "conda-lock.yml",
+           ".condarc", "condarc", "pip.ini", "pip.conf", "pyvenv.cfg", "setup.cfg", "tox.ini",
+           "setup.py", "pdm.toml", "poetry.toml", "pyrightconfig.json", "runtime.txt"}
+
+
+def config_file(name):
+    name = name.lower()
+    return name in CONFIGS or (name.startswith(("requirements", "constraints")) and name.endswith((".txt", ".in")))
 
 
 def drives():
@@ -43,9 +51,12 @@ def scan(roots, found, stopped=lambda: False, progress=lambda *a: None):
             with os.scandir(path) as entries:
                 for item in entries:
                     name = item.name.lower()
-                    if name in {"pyvenv.cfg", "python.exe", "conda-meta", "pythonw.exe", "lib"}:
+                    if config_file(name) or name in {"python.exe", "conda-meta", "lib"}:
                         names.add(name)
-                    if name in {"$recycle.bin", "system volume information", ".git", ".hg"}:
+                    if name in {"$recycle.bin", "system volume information", ".git", ".hg", ".svn",
+                                "node_modules", "site-packages", "__pycache__", ".pytest_cache", ".pydeck",
+                                ".mypy_cache", ".ruff_cache", ".pnpm-store", "winsxs", "windowsapps",
+                                "cache_data", "code cache", "gpucache", ".gradle", "objects", "vendor"}:
                         continue
                     if item.is_dir(follow_symlinks=False):
                         if os.name == "nt" and item.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
@@ -54,10 +65,10 @@ def scan(roots, found, stopped=lambda: False, progress=lambda *a: None):
         except OSError:
             errors += 1
             continue
-        if "pyvenv.cfg" in names or "conda-meta" in names or {"python.exe", "lib"} <= names:
+        if any(map(config_file, names)) or "conda-meta" in names or {"python.exe", "lib"} <= names:
             found(path)
         # A Conda package cache contains unpacked copies, not environments.
-        for child in children:
+        for child in reversed(children):
             name = os.path.basename(child).lower()
             if name == "pkgs" and "conda-meta" in names:
                 continue
@@ -67,12 +78,8 @@ def scan(roots, found, stopped=lambda: False, progress=lambda *a: None):
     return dict(folders=count, errors=errors, cancelled=stopped())
 
 
-if __name__ == "__main__":
-    results = []
-    def collect(path):
-        results.append(path)
-        if len(results) % 10 == 0:
-            save("initial.json", results)
-    print(scan(sys.argv[1:], collect))
-    save("initial.json", results)
-    print(len(results))
+def load(name, fallback):
+    try:
+        return json.loads((CACHE / name).read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return fallback
