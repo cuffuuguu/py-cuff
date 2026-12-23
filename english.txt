@@ -312,6 +312,21 @@ uv 快取與安裝位置|uv cache and environment
 可沿用候選|Possible replacement
 原環境仍在原處：|The original folder was not moved –
 升級與驗證|Install or verify GPU runtime
+自動檢查更新|Automatic update checks
+已開啟|On
+已關閉|Off
+正在檢查更新|Checking releases…
+查詢失敗|Check failed
+尚未檢查|Not checked
+有新版本|Update available
+已是最新版|Up to date
+尚未安裝|Not installed
+只通知版本差異。安裝仍使用已測試的固定版本。|Notifications only. Installation uses the tested, pinned versions.
+檢查更新|Check for updates
+已安裝 → 上游穩定版|Installed → Latest stable
+自動檢查：開|Auto-check on
+自動檢查：關|Auto-check off
+立即檢查|Check now
 驗證 GPU 環境|Verify GPU runtime
 GPU 驗證通過|GPU verified
 此 cu135 發行檔需要 Python 3.15。|This cu135 release requires Python 3.15.

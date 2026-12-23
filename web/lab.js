@@ -1,5 +1,33 @@
 'use strict';
 
+let releaseInfo, releaseTimer, releaseRequest=0;
+async function refreshReleases(options={}){
+ const request=++releaseRequest;
+ clearTimeout(releaseTimer);
+ const info=await api('updates',options);
+ if(request!==releaseRequest)return;
+ releaseInfo=info;
+ drawReleases();
+ if(info.checking)releaseTimer=setTimeout(()=>refreshReleases().catch(fail),1500);
+}
+function drawReleases(){
+ const area=$('#releases'),r=releaseInfo;
+ if(!r){area.innerHTML='';return}
+ if(page!=='cuda'){
+  area.innerHTML=page==='home'&&r.available.length?
+   `<div class="line"><div class="grow"><b>有新版本</b>　${esc(r.available.join(' · '))}</div>${btn('page','檢視','arrow','cuda')}</div>`:'';
+  return;
+ }
+ const labels={new:'有新版本',current:'已是最新版',unavailable:'查詢失敗',absent:'尚未安裝',pending:'尚未檢查'};
+ const rows=r.rows.map(x=>`<div class="line"><div class="grow"><b>${esc(x.label)}</b><small>${x.checked?fmt(x.checked):'—'}</small></div>
+  <span>${esc(x.installed||'—')} → ${esc(x.latest||'—')}</span>
+  <span class="badge ${x.status==='new'?'soft':x.status==='unavailable'?'failed':'muted'}">${labels[x.status]}</span></div>`).join('');
+ area.innerHTML=`<div class="line"><div class="grow"><b>檢查更新</b><small>已安裝 → 上游穩定版</small></div>
+ ${btn('updateAuto',r.auto?'自動檢查：開':'自動檢查：關','','',r.auto?'soft':'')}
+ ${r.checking?'<span>正在檢查更新</span>':btn('updateNow','立即檢查','reload')}</div>
+ ${rows}<div class="releaseNote">只通知版本差異。安裝仍使用已測試的固定版本。</div>`;
+}
+
 // Only metadata is read until the user explicitly requests a byte comparison or build.
 let sources=null, backend='', localCache=false, comparison, auditToken='',lastAudit;
 const runtimeText=r=>['Python '+(r.python||'—'),r.torch?'torch '+r.torch:'',r.backend||'',r.cuda?'CUDA '+r.cuda:''].filter(Boolean).join(' · ');

@@ -96,3 +96,7 @@ html[lang=en] .stats span{font-size:12px}
 .report{margin:0 0 16px;gap:12px}.report b{font-size:17px;color:#107462}.diff{max-height:42vh;overflow:auto}.diff .line{font-size:12px}.diff b{width:35%;overflow-wrap:anywhere}
 progress{accent-color:var(--green);width:100%}.inside .line.source{gap:10px}.source:hover{background:#f3faf8}
 @media(max-width:700px){.pair{display:block}.lab{padding:14px}.facts b{font-size:16px}.facts b:not(:first-child){padding-left:8px}.facts{gap:9px}}
+#releases:not(:empty){margin-bottom:18px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
+#releases .line{flex-wrap:wrap;padding:12px 18px}#releases .line .grow{min-width:145px}
+#releases small{display:block}#releases .line span{font-size:13px}
+#releases .releaseNote{padding:9px 18px;background:#eef8f6;color:#376359}

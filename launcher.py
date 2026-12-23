@@ -29,6 +29,10 @@ def dispatch(argv):
         cmd.add_argument("--project", default=argparse.SUPPRESS)
     clean = sub.add_parser("clean", help="Preview old venvs and possible replacements. Never removes files.")
     clean.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    updates = sub.add_parser("updates", help="Check Python, PyTorch and CUDA releases without installing")
+    updates.add_argument("--auto", choices=["on", "off"], help="Set automatic checks in the GUI and TUI")
+    updates.add_argument("--cached", action="store_true", help="Read the last check offline")
+    updates.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     upgrade = sub.add_parser("upgrade", help="Preview a side-by-side Python, CUDA and GPU PyTorch release")
     mode_group = upgrade.add_mutually_exclusive_group()
     mode_group.add_argument("--apply", action="store_true", help="Install and verify the pinned release")
@@ -64,6 +68,17 @@ def dispatch(argv):
     elif mode == "tui":
         from tui import Terminal
         Terminal().main()
+    elif mode == "updates":
+        import updates
+        if args.auto:
+            updates.set_auto(args.auto == "on")
+        elif not args.cached:
+            updates.check()
+        result = updates.report()
+        if args.json:
+            emit_json(result)
+        else:
+            updates.display(result, t)
     elif mode == "upgrade":
         import runtime_upgrade
         if args.default and not args.apply:

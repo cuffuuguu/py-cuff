@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import updates
 from datetime import datetime
 
 from language import translate
@@ -298,6 +299,19 @@ class Terminal:
                                  version=input("Python [3.12] ") or "3.12" if kind=="conda" else "")
         elif key == "r":
             self.ws.refresh()
+        elif key == "v":
+            updates.display(updates.report(self.app.checker.running), self.t)
+            mode = input(self.t("[R] 立即檢查  [A] 切換自動檢查  Enter 返回 ",
+                                "[R] Check now  [A] Toggle automatic checks  Enter to return ")).lower()
+            if mode == "a":
+                updates.set_auto(not updates.auto_enabled())
+            elif mode != "r":
+                return
+            self.app.checker.start(manual=mode == "r")
+            while self.app.checker.running:
+                time.sleep(.2)
+            updates.display(updates.report(), self.t)
+            self.wait()
         elif key == "u":
             from runtime_upgrade import plan, verify, upgrade
             for name, value in plan().items():
@@ -323,10 +337,15 @@ class Terminal:
     def main(self):
         while True:
             self.title("專案與環境")
+            self.app.checker.start()
+            result = updates.report(self.app.checker.running)
+            if result["available"]:
+                print(self.t("有新版本"), ", ".join(result["available"]), " [V]")
             print(len(self.ws.data["envs"]), self.t("個環境"), " · ", len(self.ws.data["configs"]), self.t("設定檔"))
             labels = ["專案與環境","設定檔","路徑管理","CUDA 管理","重複套件","環境快照","共用超集合","已連結專案","掃描環境","建立環境","操作紀錄","清理預演"]
             labels.append("升級與驗證")
-            for k,label in zip("123456789CJDU", labels):
+            labels.append("檢查更新")
+            for k,label in zip("123456789CJDUV", labels):
                 print(f" [{k}]  {self.t(label)}")
             print(self.t("\n [R] 重新整理    [L] English    [Q] 離開", "\n [R] Refresh    [L] 繁體中文    [Q] Quit"))
             key = input(" › ").strip().lower()

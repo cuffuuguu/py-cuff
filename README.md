@@ -34,6 +34,12 @@ PyTorch 要求的 CUDA 執行階段是 13.5.0，所以編譯用的 Toolkit 13.5.
 
 省略 `--default` 就只做並存安裝。加上它會讓新專案優先使用這份環境，舊專案的連結不變。系統 Python、CUDA_PATH 和顯示卡驅動都不會被覆寫。用 `py-cuff run` 執行時才會套用這份環境的搜尋路徑。
 
+### 檢查更新
+
+執行 `py-cuff updates` 立即查詢，或用 `py-cuff updates --cached` 離線看上次結果。GUI 在「CUDA 管理」顯示版本表，TUI 按 **V**。這兩個介面預設在使用期間每 24 小時自動查一次，關掉程式就不會再查。用 `py-cuff updates --auto off` 關閉，用 `--auto on` 恢復。
+
+版本表比較 py-cuff 管理的 GPU 環境與 Python.org、PyPI 和 PyTorch 官方索引。PyTorch 一般發行版和符合目前 Python、CUDA 的 Windows wheel 分兩列顯示，因為上架時間可能不同。查詢不會上傳專案路徑或套件清單，也不會安裝任何東西。`py-cuff upgrade --check` 是本機運算測試；要查新版請用 `updates`。
+
 ## 我有兩份 PyTorch，可以刪掉一份嗎？
 
 先看這兩個專案能不能用同一個環境。即使都顯示 PyTorch 2.8.0，其中一份也可能是 CPU 版，另一份是 CUDA 版。

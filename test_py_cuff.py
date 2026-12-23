@@ -20,6 +20,7 @@ import install
 import project_context
 import shared_env
 import storage
+import updates
 import workspace
 from py_cuff import App
 from language import translate
@@ -261,6 +262,63 @@ class Tests(unittest.TestCase):
 
     def test_ui(self):
         self.assertEqual(translate("共用超集合"), "Shared environment")
+
+    def test_only_matching_stable_windows_gpu_wheels(self):
+        index = " ".join([
+            "torch-2.9.0+cu135-cp315-cp315-win_amd64.whl",
+            "torch-2.16.1%2Bcu135-cp315-cp315-win_amd64.whl",
+            "torch-2.17.0rc1+cu135-cp315-cp315-win_amd64.whl",
+            "torch-2.17.0+cu135-cp315-cp315t-win_amd64.whl",
+            "torch-2.17.0+cu132-cp315-cp315-win_amd64.whl",
+            "torch-2.17.0+cu135-cp315-cp315-linux_x86_64.whl",
+        ])
+        self.assertEqual(updates.parse("wheel", index), "2.16.1")
+        self.assertEqual(updates.parse("python", "Latest Python 3 Release - <b>Python 3.15.3</b>"), "3.15.3")
+        with self.assertRaises(ValueError):
+            updates.parse("torch", '{"info":{"version":"2.17.0rc1"}}')
+        with self.assertRaises(ValueError):
+            updates.parse("cuda", '{"info":{"version":"13.6.0","yanked":true}}')
+
+    def test_update_failure_keeps_last_good_version(self):
+        installed = dict(torch="2.16.0", wheel="2.16.0", cuda="13.5.1", python="3.15.3")
+        releases = dict(installed, torch="2.17.0")
+        with patch.object(updates, "installed", return_value=installed), patch.object(
+                updates, "fetch", side_effect=releases.__getitem__):
+            updates.check()
+            self.assertEqual(updates.report()["available"], ["PyTorch"])
+            del releases["torch"]
+            updates.check()
+            report = updates.report()
+            self.assertEqual(report["available"], [])
+            self.assertEqual(report["rows"][0]["latest"], "2.17.0")
+            self.assertEqual(report["rows"][0]["status"], "unavailable")
+            self.assertEqual(report["rows"][1]["status"], "current")
+
+    def test_auto_update_schedule_honors_user_setting_and_cache(self):
+        checker = updates.Checker()
+        with patch.object(updates.threading, "Thread") as thread, patch.object(updates.time, "time", return_value=200000):
+            updates.set_auto(False)
+            checker.start()
+            thread.assert_not_called()
+            updates.set_auto(True)
+            discovery.save(updates.CACHE, {"time":199990})
+            checker.start()
+            thread.assert_not_called()
+            discovery.save(updates.CACHE, {"time":200000-updates.INTERVAL})
+            checker.start()
+            checker.start()
+            thread.assert_called_once()
+            thread.return_value.start.assert_called_once()
+
+    def test_auto_disabled_manual_refresh_still_available(self):
+        checker = updates.Checker()
+        updates.set_auto(False)
+        with patch.object(updates, "check") as refresh, patch.object(updates.threading, "Thread") as thread:
+            checker.start(manual=True)
+            thread.call_args.kwargs["target"]()
+            refresh.assert_called_once()
+            self.assertFalse(checker.running)
+            self.assertFalse(updates.auto_enabled())
 
     def test_gpu_preview_does_not_install(self):
         app = App.__new__(App)

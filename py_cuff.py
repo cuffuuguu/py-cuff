@@ -17,6 +17,7 @@ import compatibility
 import research
 import storage
 import runtime_upgrade
+import updates
 from language import ENGLISH, translate
 
 from discovery import CACHE, ROOT, load, save
@@ -32,6 +33,7 @@ class App:
         self.jobs = []
         self.audit = {}
         self.audit_stop = threading.Event()
+        self.checker = updates.Checker()
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
 
@@ -120,6 +122,11 @@ class App:
                 ws.options.update(load("options.json", {}))
         if name == "status":
             return dict(revision=ws.revision, scan=ws.status, latest=self.jobs[0] if self.jobs else None)
+        if name == "updates":
+            if type(data.get("auto")) is bool:
+                updates.set_auto(data["auto"])
+            self.checker.start(manual=data.get("refresh") is True)
+            return updates.report(self.checker.running)
         if name == "state":
             return dict(**ws.snapshot(), translations=ENGLISH)
         if name == "language":

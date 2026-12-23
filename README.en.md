@@ -34,6 +34,12 @@ PyTorch requires the 13.5.0 CUDA runtime. The 13.5.1 compiler toolkit lives in a
 
 Omit `--default` to install alongside other environments without changing the default for new projects. Existing links, system Python, CUDA_PATH and the display driver stay in place. Use `py-cuff run` to get the runtime's search paths.
 
+### Check for updates
+
+Run `py-cuff updates` for a fresh check or `py-cuff updates --cached` to read the last result offline. Open **CUDA** in the GUI or press **V** in the TUI. While in use, these interfaces check at most once every 24 hours automatically. No scheduled task runs after exit. Use `py-cuff updates --auto off` to disable checks and `--auto on` to enable them again.
+
+The table compares the managed GPU environment with Python.org, PyPI and the official PyTorch wheel index. A new PyTorch release can precede its Windows wheel for your Python and CUDA combination, so they have separate rows. Checks send no project paths or package inventories and install nothing. Use `py-cuff upgrade --check` for local GPU tests and `py-cuff updates` for new releases.
+
 ## Can I get rid of a second copy of PyTorch?
 
 First check whether the two projects can run in the same environment. Two installations can both report PyTorch 2.8.0 even if one is a CPU build and the other uses CUDA.

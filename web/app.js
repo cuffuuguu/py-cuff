@@ -74,6 +74,7 @@ new MutationObserver(changes=>{
 function chrome(){
  document.documentElement.lang=english?'en':'zh-Hant';
  document.title=english?'py-cuff · Python workspace':'py-cuff · Python 工作區';
+ drawReleases();
  $('nav').innerHTML=Object.entries(pages).map(([k,[i,l]])=>btn('page',l,i,k,page===k?'active':'')).join('');
  let pinned=S.pins.map(env).filter(Boolean);
  $('#pins').innerHTML=`<h4>${icon('pin',15)} 已釘選</h4>`+(pinned.length?pinned.map(e=>btn('details',e.name,e.tool==='venv'?'layers':e.tool,e.id)).join(''):'<p>在環境中點選圖釘<br>即可快速開啟</p>');
@@ -230,6 +231,8 @@ async function measure(index){
 
 async function action(a,v,el){
  switch(a){
+ case 'updateNow':return refreshReleases({refresh:true});
+ case 'updateAuto':return refreshReleases({auto:!releaseInfo.auto});
  case 'language':
   english=(await api('language',{lang:english?'zh':'en'}))==='en';
   chrome();render();return;
@@ -392,6 +395,8 @@ async function start(){
  backend=S.sharedSettings?.backend||'';localCache=!!S.sharedSettings?.local;
  sources=S.sharedSettings?.selected||null;sharedPython=S.sharedSettings?.python;
  await go('home');
+ refreshReleases().catch(fail);
+ setInterval(()=>refreshReleases().catch(fail), 3600000);
  async function tick(){
   try{await poll()}catch(e){toast('連線中斷，請確認 py-cuff 仍在執行。')}
   setTimeout(tick,scanActive||$('#modal .running')||page==='jobs'?1200:6500);
