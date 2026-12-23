@@ -274,6 +274,7 @@ Python 相關|Python tools
 安裝套件前|Before installation
 同步 uv 專案|Sync uv project
 移至資源回收筒前|Before recycling
+永久移除前|Before permanent removal
 研究環境整合|AI research environments
 選擇來源|Select sources
 來源環境|Sources

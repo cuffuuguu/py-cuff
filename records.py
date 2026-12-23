@@ -1,14 +1,39 @@
 """Local, append-only snapshots of environment metadata and project associations."""
 from pathlib import Path
+import json
 import secrets
 import time
+from urllib.parse import urlsplit
 
 from discovery import save, load
 from inventory import describe, packages
 from research import runtime
 
 
-def snapshot(env, folder, toolkit, reason, replacement=None):
+def package_origins(env):
+    """Keep build IDs and editable origins without credentials, query strings or downloaded files."""
+    root = Path(env["path"])
+    builds, direct = [], []
+    if env["kind"] == "conda":
+        for p in sorted((root / "conda-meta").glob("*.json")):
+            if len(p.stem.rsplit("-", 2)) == 3:
+                builds.append(p.stem)
+    for p in sorted((root / "Lib/site-packages").glob("*.dist-info/direct_url.json")):
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+        url = urlsplit(data.get("url", ""))
+        item = dict(distribution=p.parent.stem, scheme=url.scheme,
+                    editable=data.get("dir_info", {}).get("editable", False))
+        if url.hostname:
+            item["host"] = url.hostname
+        if url.scheme == "file" or url.hostname == "github.com":
+            item["path"] = url.path
+        if data.get("vcs_info"):
+            item["commit"] = data["vcs_info"].get("commit_id")
+        direct.append(item)
+    return dict(condaBuilds=builds, directSources=direct)
+
+
+def snapshot(env, folder, toolkit, reason, replacement=None, archive=None):
     entry = dict(key=secrets.token_hex(12), name=env["name"], id=env["id"], exe=env["exe"],
                  version=env["version"], path=str(folder), toolkit=toolkit,
                  reason=reason, time=int(time.time()))
@@ -26,7 +51,10 @@ def snapshot(env, folder, toolkit, reason, replacement=None):
             if name.strip().lower() in {"home","version","version_info","include-system-site-packages",
                                         "implementation","executable","uv","virtualenv"}:
                 settings[name.strip()] = value.strip()
-    save("record-" + entry["key"] + ".json", dict(**entry, packages=rows, venv=settings))
+    saved = dict(**entry, packages=rows, venv=settings)
+    if archive is not None:
+        saved["archive"] = archive
+    save("record-" + entry["key"] + ".json", saved)
     index = load("records.json", [])
     index.insert(0, dict(**entry, count=len(rows)))
     save("records.json", index)

@@ -29,6 +29,9 @@ def dispatch(argv):
         cmd.add_argument("--project", default=argparse.SUPPRESS)
     clean = sub.add_parser("clean", help="Preview old venvs and possible replacements. Never removes files.")
     clean.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    purge = sub.add_parser("purge", help="Archive inventories and permanently remove specific old environments")
+    purge.add_argument("paths", nargs="+", help="Exact absolute project venv or named Conda child paths")
+    purge.add_argument("--apply", action="store_true", help="Permanently delete these environment folders after verification, without the Recycle Bin")
     updates = sub.add_parser("updates", help="Check Python, PyTorch and CUDA releases without installing")
     updates.add_argument("--auto", choices=["on", "off"], help="Set automatic checks in the GUI and TUI")
     updates.add_argument("--cached", action="store_true", help="Read the last check offline")
@@ -99,6 +102,10 @@ def dispatch(argv):
                 print(f"{key:14} {value}")
             if not args.check and not args.apply:
                 print("Preview only. Run py-cuff upgrade --apply to install and verify.")
+    elif mode == "purge":
+        from purge import execute
+        from workspace import Workspace
+        execute(Workspace(), args.paths, apply=args.apply, output=lambda line: print(line, flush=True))
     elif mode == "clean":
         from cleanup import preview
         from research import reuse_options

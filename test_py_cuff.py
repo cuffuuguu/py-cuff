@@ -18,6 +18,7 @@ import runtime_upgrade
 import diagnostics
 import install
 import project_context
+import purge
 import shared_env
 import storage
 import updates
@@ -62,6 +63,58 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(data["envs"]), 2)
         self.assertEqual(len([f for f in data["configs"] if Path(f["path"]).is_relative_to(self.root)]), 3)
         self.assertEqual(self.e["tool"], "uv")
+
+    def test_purge_archives_exact_environment_without_replacement(self):
+        self.ws.refresh = lambda: None
+        self.ws.options["profiles"] = [dict(path=str(self.p), id=self.e["id"], toolkit="")]
+        (self.p / "work.py").write_text("pass")
+        purge.execute(self.ws, [str(self.a)], output=lambda _: None)
+        self.assertTrue(self.a.exists())
+        path = purge.execute(self.ws, [str(self.a)], apply=True, output=lambda _: None)
+        report = discovery.load(path.name, {})
+        self.assertEqual(report["removed"], [str(self.a)])
+        self.assertEqual(report["snapshots"][0]["packages"][0]["version"], "1.0")
+        self.assertEqual(report["snapshots"][0]["archive"]["links"][0]["path"], str(self.p))
+        self.assertFalse(self.a.exists())
+        self.assertTrue((self.p / "work.py").exists())
+        self.assertTrue(self.b.exists())
+        self.assertEqual(self.ws.options["profiles"], [])
+
+    def test_purge_preflight_rejects_wrong_paths_and_protected_environments(self):
+        with patch.object(purge, "_remove") as remove:
+            for path in [str(self.p), ".", str(self.a / ".."), str(self.root / "*")]:
+                with self.assertRaises(ValueError):
+                    purge.execute(self.ws, [str(self.a),path], True, lambda _:None)
+            self.ws.options["shared"] = self.e["id"]
+            with self.assertRaises(ValueError):
+                purge.execute(self.ws, [str(self.a)], True, lambda _:None)
+            remove.assert_not_called()
+
+    def test_purge_stops_whole_batch_if_snapshot_is_unreadable(self):
+        other = self.make(self.root / "third/venv")
+        self.ws.data = workspace.collect([self.a,other])
+        with patch.object(purge, "_remove") as remove, patch.object(records, "record", return_value=None):
+            with self.assertRaises(ValueError):
+                purge.execute(self.ws, [str(self.a),str(other)], True, lambda _:None)
+            remove.assert_not_called()
+
+    def test_purge_conda_only_uses_named_prefix(self):
+        import subprocess
+        target = self.root / "conda/envs/test-env"
+        for folder in ["conda-meta","Lib/site-packages","Scripts"]:
+            (target / folder).mkdir(parents=True,exist_ok=True)
+        (target / "conda-meta/history").touch()
+        (target / "conda-meta/python-3.10.2-build0.json").write_text("{}")
+        (target / "python.exe").touch()
+        self.ws.data = workspace.collect([target])
+        def simulate(cmd, **kwargs):
+            self.assertEqual(cmd[1:5], ["env", "remove", "--prefix", str(target)])
+            self.assertFalse(kwargs["shell"])
+            target.rename(self.root / "removed")
+        self.ws.refresh = lambda: None
+        with patch.object(purge,"tool_path",return_value="conda.exe"), patch.object(subprocess,"run",side_effect=simulate):
+            receipt = purge.execute(self.ws, [str(target)], True, lambda _:None)
+        self.assertEqual(discovery.load(receipt.name, {})["snapshots"][0]["archive"]["condaBuilds"],["python-3.10.2-build0"])
 
     def test_constraints(self):
         (self.p / "requirements.txt").write_text("sample-pkg>=2\n")

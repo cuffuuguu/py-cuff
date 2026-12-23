@@ -40,6 +40,19 @@ Run `py-cuff updates` for a fresh check or `py-cuff updates --cached` to read th
 
 The table compares the managed GPU environment with Python.org, PyPI and the official PyTorch wheel index. A new PyTorch release can precede its Windows wheel for your Python and CUDA combination, so they have separate rows. Checks send no project paths or package inventories and install nothing. Use `py-cuff upgrade --check` for local GPU tests and `py-cuff updates` for new releases.
 
+## Keep the inventory and permanently remove an old environment
+
+If you have retired a project or plan to rebuild its environment later, pass the full environment paths. Never pass the project root. The first command previews the targets. Only the second removes them.
+
+```powershell
+py-cuff purge "D:\work\caption\.venv" "D:\miniconda3\envs\old-model"
+py-cuff purge --apply "D:\work\caption\.venv" "D:\miniconda3\envs\old-model"
+```
+
+**This bypasses the Recycle Bin and does not require a replacement environment.** Everything in each target directory goes, including any datasets, scripts or weights you put there yourself. Move those out first and close processes using the environments. Use absolute paths to indexed project folders named `.venv` or `venv`, or named Conda environments under `envs`. Scan first if necessary. Wildcards, system Python, base, the current shared environment and the managed GPU environment are excluded.
+
+py-cuff saves each inventory under **Snapshots** and writes a combined `purge-*.json` file. Removal starts only after all records pass a read-back check. After each successful removal the tool updates the `removed` list and drops links to the old interpreter. If a later step fails, earlier removals are permanent. Save the JSON printed by the command somewhere safe. It includes local paths, Python and package versions, available CUDA and source metadata, and Conda build IDs. It contains no package files. Programs pointing to the old paths may stop working.
+
 ## Can I get rid of a second copy of PyTorch?
 
 First check whether the two projects can run in the same environment. Two installations can both report PyTorch 2.8.0 even if one is a CPU build and the other uses CUDA.
@@ -48,7 +61,7 @@ First check whether the two projects can run in the same environment. Two instal
 py-cuff clean
 ```
 
-This command only previews cleanup. It lists old virtual environments, reasons to keep them and possible replacements. It uses the local index, so scan new project folders first. Add `--json` for machine-readable results.
+This command only previews cleanup. It lists old virtual environments, reasons to keep them and possible replacements. It uses the local index, so scan new project folders first. Add `--json` for machine-readable results. This workflow is for projects you still use, separate from permanent removal above.
 
 Suppose you want to keep `D:\envs\vision` and retire `D:\work\caption\.venv`.
 
