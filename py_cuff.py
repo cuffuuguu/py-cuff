@@ -1,4 +1,4 @@
-"""PyDeck • loopback-only launcher, Python 3.9+, standard library."""
+"""py-cuff • loopback-only launcher, Python 3.9+, standard library."""
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -14,9 +14,11 @@ import shared_env
 import records
 import cleanup
 import compatibility
+import research
+import storage
 from language import ENGLISH, translate
 
-from discovery import ROOT, load, save
+from discovery import CACHE, ROOT, load, save
 from inventory import packages
 from operations import build, LABELS, run
 from storage import duplicates, measure
@@ -27,6 +29,8 @@ class App:
     def __init__(self):
         self.ws = Workspace()
         self.jobs = []
+        self.audit = {}
+        self.audit_stop = threading.Event()
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
 
@@ -42,6 +46,12 @@ class App:
                 raise ValueError("套件清單已變更，請重新預覽。")
         else:
             argv = build(env, data, self.ws.options["tools"])
+            # Reuse the local cache on future uv installs into this volume.
+            if (self.ws.options.get("sharedSettings", {}).get("local")
+                    and Path(argv[0]).name.lower() == "uv.exe"
+                    and Path(env["path"]).drive.lower() == ROOT.drive.lower()
+                    and action in ("sync","add","drop","install","upgrade")):
+                argv.extend(["--cache-dir", str(CACHE / "uv-cache"), "--link-mode", "hardlink"])
             cmd = subprocess.list2cmdline(argv)
         if preview:
             return dict(cmd=cmd)
@@ -98,7 +108,43 @@ class App:
                 save("options.json", ws.options)
                 return ws.options["lang"]
         if name == "union":
-            return shared_env.union(ws)
+            return dict(**shared_env.union(ws, data.get("selected")), runtimes=research.inspect(ws))
+        if name == "compare":
+            return research.compare(ws, data)
+        if name == "reuse":
+            return research.reuse_options(ws, data["id"])
+        if name == "auditStatus":
+            return self.audit
+        if name == "auditStop":
+            if data.get("token") == self.audit.get("token"):
+                self.audit_stop.set()
+            return {}
+        if name == "verify":
+            with self.lock:
+                if self.audit.get("running"):
+                    raise ValueError("比對進行中。")
+                job = dict(token=secrets.token_hex(6), running=True, done=0, total=0,
+                           name=data["name"], version=data["version"])
+                self.audit = job
+                self.audit_stop.clear()
+
+            def verify():
+                try:
+                    job["result"] = storage.audit(ws.data["envs"], job["name"], job["version"], True,
+                                                  self.audit_stop.is_set,
+                                                  lambda n,t:job.update(done=n,total=t))
+                except InterruptedError:
+                    job["error"] = "已停止"
+                except Exception as exc:
+                    job["error"] = str(exc)
+                finally:
+                    job["running"] = False
+            threading.Thread(target=verify, daemon=True).start()
+            return job
+        if name == "retirePreview":
+            return cleanup.preview(ws)
+        if name == "audit":
+            return storage.audit(ws.data["envs"], data["name"], data["version"], data.get("verify") is True)
         if name == "retire":
             with ws.lock:
                 if self.jobs and self.jobs[0]["state"] == "running":
@@ -118,10 +164,14 @@ class App:
             return self.api("profile", entry)
         if name == "useShared":
             with ws.lock:
-                shared_env.use_shared(ws, Path(data["path"]), ws.environment(data["id"]), data.get("toolkit", ""))
+                shared_env.use_shared(ws, Path(data["path"]), ws.environment(data["id"]),
+                                      data.get("toolkit", ""), data.get("reviewed") is True)
                 return ws.snapshot()
         if name == "gpu":
             return gpu.report(ws.data["envs"])
+        if name == "doctor":
+            from diagnostics import report
+            return report()
         if name == "terminal":
             project = data.get("project")
             if project and not any(p["path"] == project for p in ws.options.get("profiles", [])):
@@ -162,7 +212,10 @@ class App:
         if name == "packages":
             return packages(ws.environment(data["id"]))
         if name == "duplicates":
-            return duplicates(ws.data["envs"])
+            groups = duplicates(ws.data["envs"])
+            for group in groups:
+                group["ai"] = research.ai_package(group["name"])
+            return groups
         if name == "measure":
             return measure(ws.data["envs"], data["name"], data["version"])
         if name == "jobs":
@@ -239,6 +292,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         files = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+                 "/lab.js": ("lab.js", "text/javascript"),
                  "/style.css": ("style.css", "text/css"), "/art.svg": ("art.svg", "image/svg+xml"),
                  "/logo.svg": ("logo.svg", "image/svg+xml")}
         if self.path not in files or self.headers.get("Host") != self.server.host:
@@ -250,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if (self.headers.get("Host") != self.server.host or
                 self.headers.get("Origin") != "http://" + self.server.host or
-                self.headers.get("X-PyDeck") != self.server.token or
+                self.headers.get("X-py-cuff") != self.server.token or
                 not self.path.startswith("/api/")):
             return self.send_error(403)
         try:
@@ -270,13 +324,14 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.app = app = App()
         server.token = secrets.token_urlsafe()
         server.host = "127.0.0.1:%d" % server.server_port
         url = "http://" + server.host + "/"
-        print("PyDeck  " + url + "   (Ctrl+C to exit)", flush=True)
+        print("py-cuff  " + url + "   (Ctrl+C to exit)", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         if not app.ws.options.get("full"):

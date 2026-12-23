@@ -25,7 +25,7 @@ const paths = {
 };
 const icon = (k,size=18)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]||paths.box}"/></svg>`;
 const pages={home:['grid','專案與環境'],shared:['layers','共用超集合'],records:['history','環境快照'],files:['file','設定檔'],path:['route','路徑管理'],cuda:['drive','CUDA 管理'],dupes:['box','重複套件'],jobs:['history','操作紀錄']};
-const labels={all:'全部',venv:'venv',conda:'Conda',system:'Python',uv:'uv',project:'其他專案',issues:'待檢查',pip:'pip',user:'pip · 使用者'};
+const labels={ai:'AI / Sci',all:'全部',venv:'venv',conda:'Conda',system:'Python',uv:'uv',project:'其他專案',issues:'待檢查',pip:'pip',user:'pip · 使用者'};
 const btn=(act,label,ico='',value='',cls='')=>`<button class="${cls}" data-act="${act}" data-val="${esc(value)}">${ico?icon(ico,17):''}${esc(label)}</button>`;
 const ib=(act,title,ico,value='')=>`<button class="ib" data-act="${act}" data-val="${esc(value)}" title="${esc(title)}" aria-label="${esc(title)}">${icon(ico,17)}</button>`;
 const badge=k=>`<span class="badge ${k}">${labels[k]||esc(k)}</span>`;
@@ -33,9 +33,9 @@ const toolIcon=k=>`<span class="tile ${k}">${icon(k==='venv'?'layers':k==='proje
 const dim=x=>`<div class="dim clip" title="${esc(x)}">${esc(x)}</div>`;
 const parent=p=>p.slice(0,p.lastIndexOf('\\'))||p, base=p=>p.split('\\').pop();
 const fmt=t=>new Date(t*1000).toLocaleString('zh-TW',{hour12:false,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
-const size=n=>n>1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(1)+' KB';
+const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':(n/1024).toFixed(1)+' KiB';
 const drawer=$('#drawer'),modal=$('#modal');
-let union,records=[],activeRecord,sharedPython,rules='';
+let union,records=[],activeRecord,sharedPython,rules='',doctor;
 let S,page='home',filter='all',q='',selected,pkgs=[],groups=[],jobs=[],gpu,pending,lastJob,scanActive=false,timer;
 const env=id=>S.envs.find(e=>e.id===id);
 const hit=(...a)=>a.join(' ').toLowerCase().includes(q.toLowerCase().trim());
@@ -45,7 +45,7 @@ function toast(msg){
  const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>t.classList.remove('show'),3800);
 }
 async function api(name,data={}){
- const res=await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-PyDeck':$('meta[name=pydeck]').content},body:JSON.stringify(data)});
+ const res=await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-py-cuff':$('meta[name=py-cuff]').content},body:JSON.stringify(data)});
  const result=await res.json();if(!res.ok)throw Error(result.error);return result;
 }
 let dictionary,english=false;
@@ -73,19 +73,19 @@ new MutationObserver(changes=>{
 }).observe(document.body,{childList:true,subtree:true});
 function chrome(){
  document.documentElement.lang=english?'en':'zh-Hant';
- document.title=english?'PyDeck · Python workspace':'PyDeck · Python 工作區';
+ document.title=english?'py-cuff · Python workspace':'py-cuff · Python 工作區';
  $('nav').innerHTML=Object.entries(pages).map(([k,[i,l]])=>btn('page',l,i,k,page===k?'active':'')).join('');
  let pinned=S.pins.map(env).filter(Boolean);
  $('#pins').innerHTML=`<h4>${icon('pin',15)} 已釘選</h4>`+(pinned.length?pinned.map(e=>btn('details',e.name,e.tool==='venv'?'layers':e.tool,e.id)).join(''):'<p>在環境中點選圖釘<br>即可快速開啟</p>');
  $('#host').innerHTML=icon('pc',21)+`<div><b>${esc(S.host)}</b><small><i></i>本機連線</small></div>`;
  const buttons={home:btn('scan','掃描環境','scan')+btn('create','建立環境','plus')+btn('profile','連結專案','route','','primary'),records:'',shared:'',cuda:btn('terminal','選擇環境與 Toolkit','terminal','','primary'),
  files:btn('scan','掃描資料夾','scan'),path:btn('variables','Windows 環境變數','edit')+btn('tools','指定工具路徑','route','','primary'),
- dupes:btn('recheck','重新比對','reload'),jobs:''};
+ dupes:btn('cleanPreview','清理預演','check')+btn('recheck','重新比對','reload'),jobs:''};
  $('header').innerHTML=`<h1>${pages[page][1]}</h1>${btn('language',english?'繁中':'EN','','','language')}${ib('refresh','重新讀取已知位置','reload')}${buttons[page]}`;
  const counts=S.envs.length, bad=S.envs.filter(e=>e.issue).length;
  $('#hero').innerHTML=page==='home'?`<div class="hero"><div class="eyebrow"><i></i>本機索引 <span>·</span> ${S.last?fmt(S.last)+' 更新':'掃描本機磁碟'}</div><div class="stats">`+
  [[counts,'Python 環境','layers','home'],[S.configs.length,'設定檔','file','files'],[new Set(S.envs.map(e=>e.version).filter(Boolean)).size,'Python 版本','box','versions'],[bad,'待檢查','warn','issues']].map(([n,l,i,k])=>`<button data-act="stat" data-val="${k}"><strong>${n}</strong><span>${icon(i,16)}${l}</span></button>`).join('')+'</div></div>':'';
- const tabs={home:['all','uv','venv','conda','system','project'],files:['all','專案','環境','全域'],path:['all','Python 相關','異常'],records:[],shared:[],cuda:[],dupes:[],jobs:[]}[page];
+ const tabs={home:['all','uv','venv','conda','system','project'],files:['all','專案','環境','全域'],path:['all','Python 相關','異常'],records:[],shared:[],cuda:[],dupes:['all','ai'],jobs:[]}[page];
  if(page==='home'&&filter==='issues')tabs.push('issues');
  const placeholder={home:'搜尋名稱、版本或路徑',files:'搜尋檔名或路徑',path:'搜尋路徑或指令',records:'搜尋快照',shared:'搜尋專案',cuda:'搜尋環境或 GPU 套件',dupes:'搜尋套件',jobs:'搜尋操作紀錄'};
  $('#toolbar').innerHTML=`<div class="tabs">`+tabs.map(k=>btn('filter',labels[k]||k,'',k,k===filter?'chosen':'')).join('')+`</div><label class="search">${icon('search',17)}<input id="query" type="search" placeholder="${placeholder[page]}" value="${esc(q)}"><kbd>/</kbd></label>`;
@@ -113,7 +113,7 @@ function render(){
  let html='';
  if(page==='home')html=profileRows()+home();
  if(page==='cuda')html=gpuPage();
- if(page==='shared')html=sharedPage();
+ if(page==='shared'&&union)html=sharedPage();
  if(page==='records')html=historyPage();
  if(page==='files'){
   const files=S.configs.filter(f=>(filter==='all'||filter===f.scope)&&hit(f.path)).sort((a,b)=>b.modified-a.modified);
@@ -121,14 +121,10 @@ function render(){
  }
  if(page==='path'){
   const rows=S.paths.filter(p=>(filter==='all'||filter==='異常'&&(p.duplicate||p.issue)||filter==='Python 相關'&&p.commands.length)&&hit(p.path,...p.commands));
-  html='<h3>工具執行檔<small>本工具實際使用的位置</small></h3>'+Object.entries(S.resolved).map(([k,p])=>pathRow(k+'.exe',p)).join('')+
-   (Object.keys(S.variables).length?'<h3>Python 環境變數</h3>'+Object.entries(S.variables).map(([k,v])=>pathRow(k,v)).join(''):'')+
-   '<h3>PATH 搜尋順序<small>啟動時的快照，修改後請重開 PyDeck</small></h3>'+rows.map(p=>`<div class="line"><small>#${p.order}</small><div class="grow"><div class="wrap">${esc(p.path)}</div><span class="muted">${esc(p.commands.join('　'))}</span></div><span class="warn">${p.duplicate?'重複 ':''}${p.issue}</span>${rowActions(p.path)}</div>`).join('');
+  html=(doctor?doctorPage(doctor):'')+'<h3>工具執行檔<small>本工具實際使用的位置</small></h3>'+Object.entries(S.resolved).map(([k,p])=>pathRow(k+'.exe',p)).join('')+
+   '<h3>PATH 搜尋順序<small>啟動時的快照，修改後請重開 py-cuff</small></h3>'+rows.map(p=>`<div class="line"><small>#${p.order}</small><div class="grow"><div class="wrap">${esc(p.path)}</div><span class="muted">${esc(p.commands.join('　'))}</span></div><span class="warn">${p.duplicate?'重複 ':''}${p.issue}</span>${rowActions(p.path)}</div>`).join('');
  }
- if(page==='dupes'){
-  const rows=groups.filter(g=>hit(g.name,g.version,...g.copies.map(c=>env(c.id)?.name)));
-  html=`<h3>同名同版本 · ${rows.length} 組</h3><p class="note">版本相同仍可能有不同的編譯內容。點選套件可量測檔案與硬連結，已共用的檔案不應重複計算。新環境可使用 uv，讓工具透過快取重用套件。</p>`+rows.map(g=>`<button class="line stretch" data-act="measure" data-val="${groups.indexOf(g)}">${toolIcon('box')}<div class="grow"><b>${esc(g.name)}　${esc(g.version)}</b>${dim(g.copies.map(c=>env(c.id)?.name).join(' · '))}</div><span>${g.copies.length} 個環境</span>${icon('arrow')}</button>`).join('');
- }
+ if(page==='dupes')html=duplicatePage();
  if(page==='jobs')html=jobs.filter(j=>hit(j.name,j.cmd,j.path)).map(j=>`<button class="line stretch" data-act="job" data-val="${j.id}"><div class="grow"><b>${esc(j.name)}　${fmt(j.time)}</b>${dim(j.path)}</div>${jobState(j)}${icon('arrow')}</button>`).join('')||blank('本次工作階段尚無符合的操作紀錄。');
  $('#list').innerHTML=html;
 }
@@ -136,9 +132,17 @@ async function go(next,keep=false){
  page=next;if(!keep){filter='all';q='';window.scrollTo(0,0)}
  chrome();$('#list').innerHTML=blank('正在讀取…');
  if(next==='records')records=await api('records');
- if(next==='shared')union=await api('union');
+ if(next==='shared'){
+  if(sources?.some(id=>!env(id)))sources=null;
+  union=await api('union',{selected:sources});
+ }
  if(next==='cuda')gpu=await api('gpu');
- if(next==='dupes')groups=await api('duplicates');
+ if(next==='path')doctor=await api('doctor');
+ if(next==='dupes'){
+  groups=await api('duplicates');
+  const last=await api('auditStatus');
+  if(last.token){lastAudit=last;auditToken=last.token;if(last.running)watchAudit().catch(fail)}
+ }
  if(next==='jobs')jobs=await api('jobs');
  if(page===next)render();
 }
@@ -152,7 +156,7 @@ function gpuPage(){
  '<h3>CUDA Toolkit<small>依編譯器位置與 CUDA_PATH 辨識</small></h3>'+gpu.kits.map(k=>`<div class="line">${toolIcon('drive')}<div class="grow"><b>${esc(k.name)}　${k.active?'PATH 優先 ':''}${k.default?'CUDA_PATH ':''}${!k.compiler?'未找到 nvcc':''}</b>${dim(k.path)}</div>${rowActions(k.path)}${k.compiler?ib('kit','搭配環境開啟終端機','terminal',k.path):''}</div>`).join('')+
  Object.entries(gpu.variables).filter(([k])=>k==='CUDA_HOME'||k==='CUDA_PATH').map(([k,p])=>pathRow(k,p)).join('')+
  '<h3>環境內的 GPU 套件<small>只讀取版本資訊，尚未測試 GPU 執行能力</small></h3>'+
- gpu.libraries.filter(r=>hit(env(r.id)?.name,...r.libs.map(l=>l.name+l.version))).map(r=>`<button class="line stretch" data-act="details" data-val="${r.id}"><div class="grow"><b>${esc(env(r.id)?.name)}　${r.torchCuda?'PyTorch CUDA '+esc(r.torchCuda):''}</b>${dim(env(r.id)?.path)}<div class="wrap">${esc(r.libs.map(l=>l.name+' '+l.version).join('　'))}</div></div>${icon('arrow')}</button>`).join('');
+ gpu.libraries.filter(r=>hit(env(r.id)?.name,...r.libs.map(l=>l.name+l.version))).map(r=>`<button class="line stretch" data-act="details" data-val="${r.id}"><div class="grow"><b>${esc(env(r.id)?.name)} · Python ${esc(r.runtime.python)}　${r.runtime.backend==='cpu'?'torch CPU':r.torchCuda?'PyTorch CUDA '+esc(r.torchCuda):''}</b>${dim(env(r.id)?.path)}<div class="wrap">${esc(r.libs.map(l=>l.name+' '+l.version).join('　'))}</div></div>${icon('arrow')}</button>`).join('');
 }
 function openDlg(d,title,content,footer=''){
  d.innerHTML=`<div class="dialogTitle"><h2>${esc(title)}</h2>${ib('close','關閉','x')}</div><div class="inside">${content}</div>${footer?`<footer>${footer}</footer>`:''}`;
@@ -183,7 +187,7 @@ function details(id){
  ${profiles.map(p=>pathRow('已連結專案',p.path)).join('')}
  <h3>設定檔 · ${e.files.length}</h3>${e.files.map(p=>fileRow({name:base(p),path:p})).join('')||blank('此目錄沒有辨識到設定檔。')}
  ${e.uvProject?'<h3>uv 專案</h3><div class="bar">'+btn('sync','依鎖定檔同步','reload')+btn('add','加入依賴','plus')+btn('drop','移除依賴','trash')+'</div>':''}
- <h3>環境工具</h3><div class="bar">${btn('check','檢查相依性','check')+btn('export','匯出依賴','down')+btn('snapshot','儲存快照','history')+(e.kind==='venv'&&S.shared&&e.id!==S.shared?btn('retire','清理舊環境','trash'):'')}</div>`);
+ <h3>環境工具</h3><div class="bar">${btn('check','檢查相依性','check')+btn('export','匯出依賴','down')+btn('snapshot','儲存快照','history')+btn('compare','比較環境','layers',id)+(e.kind==='venv'?btn('reuse','尋找可沿用環境','route',id):'')+(e.kind==='venv'&&S.shared&&e.id!==S.shared?btn('retire','清理舊環境','trash'):'')}</div>`);
 }
 async function showPkgs(id){
  selected=env(id);pkgs=await api('packages',{id});
@@ -215,11 +219,8 @@ function jobView(j){
 }
 async function measure(index){
  const g=groups[index];openDlg(modal,g.name+' '+g.version,blank('正在量測套件清單內的檔案…'));
- const r=await api('measure',g);
- if(!modal.open||!$('#modal .blank'))return;
- openDlg(modal,g.name+' '+g.version,r.map(x=>`<div class="line"><div class="grow"><b>${esc(env(x.id)?.name)}</b>${dim(env(x.id)?.path)}
- <p>${x.files?size(x.size)+'　含硬連結 '+size(x.linked):'沒有可量測的檔案'}${x.skipped?'　略過 '+x.skipped+' 項':''}</p></div></div>`).join('')+
- '<p class="note">依 RECORD 或 Conda 清單加總邏輯檔案大小。硬連結可能通往其他環境或快取。未納入目錄外檔案，數值不代表可釋放容量。</p>');
+ const r=await api('audit',g);
+ if(modal.open&&$('#modal .blank'))auditView(g,r,index);
 }
 
 async function action(a,v,el){
@@ -230,15 +231,50 @@ async function action(a,v,el){
  case 'plan':return planShared();
  case 'switch':{
   const p=projectChoices().find(p=>p.path===v);
-  S=await api('useShared',p);render();return toast('已儲存舊環境快照並切換至共用環境');
+  return compareView({id:p.id},S.shared,p);
  }
+ case 'commitLink':{
+  const {project,target,reuse}=comparison;
+  S=await api(reuse?'profile':'useShared',{...project,id:reuse?target:project.id,reviewed:true});
+  modal.close();drawer.close();await go('home');return toast('已儲存快照並更新連結');
+ }
+ case 'reuse':return reuseView(v);
+ case 'chooseReuse':{
+  const toolkit=S.profiles?.find(p=>p.path===selected.project)?.toolkit||'';
+  return compareView({id:selected.id},v,{path:selected.project,id:selected.id,toolkit},true);
+ }
+ case 'compare':return compareView({id:v},S.envs.find(e=>e.id!==v&&e.kind===env(v).kind)?.id||v);
+ case 'compareRecord':return compareView({key:v},env(activeRecord.id)?.id||S.envs[0].id);
+ case 'scope':return scopePicker();
+ case 'pick':
+  for(const box of modal.querySelectorAll('[name=src]')){
+   box.checked=v==='all'||v==='torch'&&!!union.runtimes.find(r=>r.id===box.value)?.torch;
+  }return;
+ case 'applyScope':{
+  const ids=Array.from(modal.querySelectorAll('[name=src]:checked'),box=>box.value);
+  if(!ids.length)throw Error('請選擇來源環境。');
+  sources=ids.length===S.envs.length?null:ids;modal.close();return go('shared',true);
+ }
+ case 'cleanPreview':return cleanPreview();
+ case 'reviewRetire':selected=env(v);return retireView();
+ case 'verify':{
+  const g=groups[Number(v)];
+  lastAudit=await api('verify',{name:g.name,version:g.version});
+  auditToken=lastAudit.token;render();progressView();return watchAudit();
+ }
+ case 'auditProgress':return progressView();
+ case 'auditStop':await api('auditStop',{token:auditToken});return;
  case 'snapshot':await api('snapshot',{id:selected.id});drawer.close();return go('records');
  case 'record':return recordView(v);
  case 'restore':S=await api('restore',{key:v});drawer.close();return go('home');
  case 'saveRecord':{
-  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(activeRecord,null,2)],{type:'application/json'}));link.download='pydeck-'+activeRecord.key+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);return;
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(activeRecord,null,2)],{type:'application/json'}));link.download='py-cuff-'+activeRecord.key+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);return;
  }
- case 'retire':return retireView();
+ case 'retire':{
+  const row=(await api('retirePreview')).find(r=>r.id===selected.id);
+  if(!row||row.reason)throw Error(row?.reason||'環境已失效');
+  return retireView();
+ }
  case 'retireNow':S=await api('retire',{id:selected.id,confirmation:$('#confirmPath').value,tested:$('#tested').checked});modal.close();drawer.close();return go('home');
  case 'page':return go(v);
  case 'stat':
@@ -265,7 +301,7 @@ async function action(a,v,el){
  case 'startScan':await api('scan',{path:$('#folder').value});modal.close();scanActive=true;return poll();
  case 'stop':await api('stop');return;
  case 'tools':
-  openDlg(modal,'工具執行檔', ['uv','conda'].map(k=>field(k+'.exe',input(k,S.resolved[k]||'未找到',S.tools[k]))).join('')+'<p class="note">只影響 PyDeck。留空使用自動偵測的位置。</p>',ok('saveTools','儲存'));return;
+  openDlg(modal,'工具執行檔', ['uv','conda'].map(k=>field(k+'.exe',input(k,S.resolved[k]||'未找到',S.tools[k]))).join('')+'<p class="note">只影響 py-cuff。留空使用自動偵測的位置。</p>',ok('saveTools','儲存'));return;
  case 'saveTools':S=await api('tools',{uv:$('#uv').value,conda:$('#conda').value});modal.close();return go(page,true);
  case 'profile':case 'kit':case 'terminal':return setup(a,v);
  case 'saveProfile':S=await api('profile',{path:$('#folder').value,id:$('#eid').value,toolkit:$('#kit').value});modal.close();drawer.close();return go('home');
@@ -331,9 +367,11 @@ async function start(){
  S=await api('state');english=S.lang==='en';
  const words=S.translations;
  dictionary={words,pattern:new RegExp(Object.keys(words).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^$()|[\]\\]/g,'\\$&')).join('|'),'g')};
+ backend=S.sharedSettings?.backend||'';localCache=!!S.sharedSettings?.local;
+ sources=S.sharedSettings?.selected||null;sharedPython=S.sharedSettings?.python;
  await go('home');
  async function tick(){
-  try{await poll()}catch(e){toast('連線中斷，請確認 PyDeck 仍在執行。')}
+  try{await poll()}catch(e){toast('連線中斷，請確認 py-cuff 仍在執行。')}
   setTimeout(tick,scanActive||$('#modal .running')||page==='jobs'?1200:6500);
  }
  tick();
@@ -345,9 +383,9 @@ function sharedPage(){
  const standard=candidates.filter(e=>!e.path.toLowerCase().includes('claude')&&(/^(python\d+|cpython-)/i.test(e.name)));
  const recommended=standard[0]||candidates[0];
  const known=Object.keys(union.items);
- return '<h3>全機共用超集合</h3>'+
+ return labPanel()+
  (active?`<div class="line">${toolIcon('layers')}<div class="grow"><b>Python ${esc(active.version)} · 目前共用環境</b>${dim(active.exe)}</div>${btn('details','檢視環境','arrow',active.id)}</div>`:'')+
- `<div class="panel"><p>從 ${S.envs.length} 個環境彙整出 ${known.length} 個 Python 套件。由 uv 在 Python 版本、專案需求和相依性允許的範圍內，優先選用最新版。</p>
+ `<div class="panel"><p>從 ${runtimes().length} 個環境彙整出 ${known.length} 個 Python 套件。由 uv 在 Python 版本、專案需求和相依性允許的範圍內，優先選用最新版。</p>
  <details><summary>套件來源與例外</summary><p>僅安裝有相容 wheel 的套件。略過 Conda 原生元件與管理工具。直接引用網址或本機檔案的套件不會自動上網尋找同名替代品。</p>
  <p class="wrap">${esc(union.excluded.join('、')||'沒有額外排除項目')}</p></details>
  <details><summary>檢視套件名稱與已安裝版本</summary><pre>${esc(known.map(n=>n+'   '+union.items[n].join(', ')).join('\n'))}</pre></details>
@@ -356,7 +394,7 @@ function sharedPage(){
  <p>每行一條，例如 numpy==1.26.4 或 -numpy。排除只取消直接要求，其他套件仍可能依賴它。</p>
  <textarea id="rules" rows="4" placeholder="預設交給 uv 解析">${esc(rules)}</textarea></details>
  ${btn('plan','預覽建立與更新','layers','','primary')}</div>
- <h3>專案切換<small>保留原環境，僅更新 PyDeck 連結</small></h3>`+
+ <h3>專案切換<small>保留原環境，僅更新 py-cuff 連結</small></h3>`+
  projectChoices().filter(p=>hit(p.path,env(p.id)?.name)).map(p=>`<div class="line"><div class="grow"><b>${esc(base(p.path))} · ${p.id===S.shared?'已共用':esc(env(p.id)?.name||'路徑失效')}</b>${dim(p.path)}</div>${p.id===S.shared?btn('launch','開啟終端機','terminal',p.path):active?btn('switch','切換至超集合','route',p.path):''}</div>`).join('');
 }
 function projectChoices(){
@@ -366,13 +404,13 @@ function projectChoices(){
 }
 async function planShared(){
  sharedPython=$('#basePy').value;rules=$('#rules').value;
- const data={id:sharedPython,action:'shared',rules};
+ const data={id:sharedPython,action:'shared',rules,selected:sources,backend,local:localCache};
  const p=await api('preview',data);
  pending={...data,tag:p.tag,cmd:p.cmd,specs:p.specs};
- openDlg(modal,'確認建立共用超集合',`<p>確認後由 uv 向套件來源查詢名稱並下載套件，可能佔用大量磁碟空間。請先核對私人套件名稱及來源。</p>
+ openDlg(modal,'確認建立共用超集合',`<div class="pills"><span>${p.count} 個套件</span><span>${esc(p.backend||"uv")} · hardlink</span></div>${dim(p.target)}<p>確認後由 uv 向套件來源查詢名稱並下載套件，可能佔用大量磁碟空間。請先核對私人套件名稱及來源。</p>
  <p class="note">新環境通過檢查後才更新既有共用連結。獨立專案需另按「切換至超集合」。不會刪除原環境。</p>
  <details><summary>專案版本限制 · ${p.constraints.length}</summary><pre>${esc(p.constraints.join('\n')||'無')}</pre></details>
- <details ${p.issues.length?'open':''}><summary>需保留個別設定 · ${p.issues.length}</summary>${p.issues.map(x=>`<p class="wrap">${esc(base(x.path))}　${esc(x.reasons.join('、'))}</p>`).join('')}</details>
+ <details ${p.issues.length?'open':''}><summary>需保留個別設定 · ${p.issues.length}</summary>${p.issues.map(x=>`<p class="wrap">${esc(x.path)}　${esc(x.reasons.join('、'))}</p>`).join('')}</details>
  <details><summary>核對套件清單</summary><pre>${esc(p.specs)}</pre></details>
  <details><summary>檢視指令</summary><pre>${esc(p.cmd)}</pre></details>`,ok('execute','建立並檢查'));
 }
@@ -383,7 +421,7 @@ async function recordView(key){
  const r=await api('record',{key});activeRecord=r;
  openDlg(drawer,r.name+' · '+r.reason,pathRow('專案',r.path)+pathRow('原始 Python '+r.version,r.exe)+(r.toolkit?pathRow('CUDA Toolkit',r.toolkit):'')+
  '<p class="note">切回只還原專案連結，套件內容須以原環境現況為準。環境已移除時只可下載清單。</p>'+
- '<div class="bar">'+btn('saveRecord','下載 JSON','down')+(env(r.id)&&r.path!==env(r.id).path?btn('restore','切回原環境','history',key):'')+'</div>'+
+ '<div class="bar">'+btn('saveRecord','下載 JSON','down')+btn('compareRecord','比較環境','layers',key)+(env(r.id)&&r.path!==env(r.id).path?btn('restore','切回原環境','history',key):'')+'</div>'+
  `<pre>${esc(r.packages.map(p=>p.name+'=='+p.version+'  ['+p.source+']').join('\n'))}</pre>`);
 }
 function retireView(){
@@ -393,4 +431,4 @@ function retireView(){
  ${field('輸入上方完整路徑確認',input('confirmPath'))}`,ok('retireNow','移至資源回收筒'));
 }
 
-start().catch(fail);
+document.addEventListener('DOMContentLoaded',()=>start().catch(fail));

@@ -4,16 +4,20 @@ import re
 import secrets
 import subprocess
 
+import discovery
 from discovery import save
 from inventory import HOME, norm, packages
 from operations import NAME, VERSION, run, tool_path
 from records import before_link, snapshot
 from compatibility import check, collect_constraints
+from research import runtime, transition
 
 
-def union(ws):
+def union(ws, selected=None):
     versions, excluded = {}, set()
     for env in ws.data["envs"]:
+        if selected is not None and env["id"] not in selected:
+            continue
         # Only Python distributions have a meaningful name in a Python package index.
         site = Path(env["path"]) / "Lib/site-packages"
         try:
@@ -65,27 +69,46 @@ def plan(ws, env, data):
     tag = data.get("tag") or secrets.token_hex(5)
     if not re.fullmatch("[0-9a-f]{10}", tag):
         raise ValueError("無效的識別碼。")
-    root = HOME / ".pydeck" / ("shared-" + tag)
+    local = bool(data.get("local"))
+    parent = discovery.CACHE / "runtimes" if local else HOME / ".py-cuff"
+    root = parent / ("shared-" + tag)
     if root.exists():
         raise ValueError("此版本已經建立，請重新預覽。")
     source, lock, target = root / "packages.in", root / "requirements.txt", root / "env"
-    rules, issues = collect_constraints(ws, env["version"])
-    items = union(ws)["items"]
+    selected = data.get("selected")
+    if selected is not None and (not selected or not isinstance(selected, list) or
+            set(selected) - {e["id"] for e in ws.data["envs"]}):
+        raise ValueError("請選擇來源環境。")
+    inventory = union(ws, selected)
+    items = inventory["items"]
+    rules, issues = collect_constraints(ws, env["version"], selected, items)
+    # Include missing declared dependencies even when their old venv was incomplete.
+    for name in rules:
+        if name not in inventory["excluded"] and name not in {"pip", "conda", "python", "uv", "anaconda"} and NAME.fullmatch(name):
+            items.setdefault(name, [])
     specs = requirements(items, data.get("rules", ""))
     active = {line.partition("==")[0] for line in specs.splitlines()}
     constraints = sorted({req for name in active for req in rules.get(name, []) if req.lower() != name})
     if constraints:
         specs += "\n".join(constraints) + "\n"
     py = str(target / "Scripts/python.exe")
+    backend = data.get("backend", "")
+    if backend and not re.fullmatch(r"auto|cpu|cu[0-9]{2,3}", backend):
+        raise ValueError("請檢查 PyTorch 後端。")
+    torch_flags = ["--torch-backend", backend] if backend and "torch" in active else []
+    cache = ["--cache-dir", str(discovery.CACHE / "uv-cache")] if local else []
     commands = [
         [uv, "pip", "compile", "--python", env["exe"], "--upgrade", "--resolution", "highest",
-         "--only-binary", ":all:", "--no-header", "--no-annotate", str(source), "-o", str(lock)],
-        [uv, "venv", "--no-project", "--python", env["exe"], str(target)],
-        [uv, "pip", "sync", "--python", py, "--only-binary", ":all:", str(lock)],
-        [uv, "pip", "check", "--python", py],
+         "--only-binary", ":all:", "--no-header", "--no-annotate", *cache, *torch_flags, str(source), "-o", str(lock)],
+        [uv, "venv", "--no-project", "--python", env["exe"], *cache, str(target)],
+        [uv, "pip", "sync", "--python", py, "--only-binary", ":all:", "--link-mode", "hardlink",
+         *cache, *torch_flags, str(lock)],
+        [uv, "pip", "check", "--python", py, *cache],
     ]
     return dict(cmd="\n".join(subprocess.list2cmdline(c) for c in commands),
-                target=str(target), commands=commands, specs=specs, tag=tag, issues=issues, constraints=constraints)
+                target=str(target), commands=commands, specs=specs, tag=tag, issues=issues, constraints=constraints,
+                backend=backend if torch_flags else "", local=local, selected=selected,
+                excluded=inventory["excluded"], count=len(active))
 
 
 def build_shared(ws, env, job, plan, output):
@@ -103,12 +126,19 @@ def build_shared(ws, env, job, plan, output):
         fresh = next(e for e in ws.data["envs"] if Path(e["path"]) == target)
         if fresh["issue"]:
             raise ValueError(fresh["issue"])
+        info = runtime(fresh)
+        backend = plan.get("backend")
+        if backend and backend != "auto" and info["backend"] != backend:
+            raise ValueError("PyTorch 後端不符，保留舊連結。")
         old = ws.options.get("shared")
         profiles = ws.options.get("profiles", [])
         updated = []
         for p in profiles:
-            if old and p["id"] == old:
+            if old and p["id"] == old and (plan.get("selected") is None or old in plan["selected"]):
                 try:
+                    prev = next((e for e in ws.data["envs"] if e["id"] == old), None)
+                    if not prev or transition(runtime(prev), info):
+                        raise ValueError("Python 或 PyTorch 後端改變，請手動確認。")
                     check(p["path"], fresh)
                     before_link(ws, Path(p["path"]), "更新超集合前")
                     p = dict(p, id=fresh["id"])
@@ -117,13 +147,15 @@ def build_shared(ws, env, job, plan, output):
             updated.append(p)
         ws.options["profiles"] = updated
         ws.options["shared"] = fresh["id"]
+        ws.options["sharedSettings"] = dict(backend=backend, local=plan.get("local", False),
+                                            selected=plan.get("selected"), python=env["id"])
         save("options.json", ws.options)
         snapshot(fresh, target, "", "共用超集合")
         ws.revision += 1
     output("\n共用環境已就緒。")
 
 
-def use_shared(ws, folder, previous, toolkit):
+def use_shared(ws, folder, previous, toolkit, reviewed=False):
     shared = ws.options.get("shared")
     if not shared:
         raise ValueError("請先建立共用超集合。")
@@ -131,6 +163,9 @@ def use_shared(ws, folder, previous, toolkit):
     if not folder.is_absolute() or not folder.is_dir() or fresh["issue"]:
         raise ValueError("找不到專案或共用環境。")
     check(folder, fresh)
+    warnings = transition(runtime(previous), runtime(fresh))
+    if warnings and not reviewed:
+        raise ValueError("請確認執行環境變更：" + ", ".join(warnings))
     before_link(ws, folder, "切換超集合前", previous)
     profiles = [p for p in ws.options.get("profiles", []) if Path(p["path"]) != folder]
     profiles.insert(0, dict(path=str(folder), id=shared, toolkit=toolkit))

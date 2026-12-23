@@ -1,11 +1,12 @@
 """Static project checks. Refuse automatic migration when requirements are ambiguous."""
 import sys
+import re
 from pathlib import Path
 
 from inventory import packages, norm
 
 
-def deps(folder, python_version):
+def deps(folder, python_version, installed_names=None):
     try:
         from packaging.requirements import Requirement
         from packaging.specifiers import SpecifierSet
@@ -14,6 +15,16 @@ def deps(folder, python_version):
         from pip._vendor.packaging.specifiers import SpecifierSet
     requested, issues = [], []
     folder = Path(folder)
+    pin = folder / ".python-version"
+    if pin.is_file():
+        try:
+            pins = [s.split("#")[0].strip() for s in pin.read_text(encoding="utf-8-sig").splitlines()]
+            pins = [v for v in pins if v]
+            if pins and not any(re.fullmatch(r"3\.\d+(?:\.\d+)?", v) and
+                                (python_version == v or python_version.startswith(v + ".")) for v in pins):
+                issues.append("請核對 .python-version")
+        except (OSError, UnicodeError):
+            issues.append("無法讀取 .python-version")
     py = folder / "pyproject.toml"
     if py.is_file():
         try:
@@ -35,18 +46,22 @@ def deps(folder, python_version):
             issues.append("無法解析 pyproject.toml")
     if any((folder / name).exists() for name in ["Pipfile", "environment.yml", "environment.yaml"]):
         issues.append("請個別檢查 Pipfile 或 Conda YAML")
+    constraints = []
     for name in ["requirements.txt", "requirements.in", "constraints.txt"]:
         f = folder / name
         if f.is_file():
             try:
-                requested.extend(line.split(" #")[0].strip() for line in f.read_text(
+                target = constraints if name == "constraints.txt" else requested
+                target.extend(line.split(" #")[0].strip() for line in f.read_text(
                     encoding="utf-8-sig").splitlines() if line.strip() and not line.strip().startswith("#"))
             except (OSError, UnicodeError):
                 issues.append("無法讀取 " + name)
     reqs = []
-    for raw in requested:
+    for i, raw in enumerate(requested + constraints):
         try:
             req = Requirement(raw)
+            if i >= len(requested) and installed_names is not None and norm(req.name) not in installed_names:
+                continue
             if req.url:
                 issues.append("外部來源 " + req.name)
                 continue
@@ -65,8 +80,8 @@ def deps(folder, python_version):
 
 
 def check(folder, env):
-    reqs, problems = deps(folder, env["version"])
     installed = {norm(p["name"]):p["version"] for p in packages(env)}
+    reqs, problems = deps(folder, env["version"], installed)
     for req in reqs:
         version = installed.get(norm(req.name))
         if not version or not req.specifier.contains(version, prereleases=True):
@@ -75,12 +90,13 @@ def check(folder, env):
         raise ValueError("此專案需保留獨立環境：" + "、".join(problems[:8]))
 
 
-def collect_constraints(ws, version):
-    paths = {e["project"] for e in ws.data["envs"] if e["kind"] == "venv" and e["project"] != e["path"]}
-    paths.update(p["path"] for p in ws.options.get("profiles", []))
+def collect_constraints(ws, version, selected=None, names=None):
+    paths = {e["project"] for e in ws.data["envs"] if e["kind"] == "venv" and e["project"] != e["path"]
+             and (selected is None or e["id"] in selected)}
+    paths.update(p["path"] for p in ws.options.get("profiles", []) if selected is None or p["id"] in selected)
     rules, issues = {}, []
     for path in sorted(paths):
-        reqs, problems = deps(path, version)
+        reqs, problems = deps(path, version, names)
         if problems:
             issues.append(dict(path=path, reasons=problems))
             continue

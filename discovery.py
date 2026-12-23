@@ -6,7 +6,7 @@ from pathlib import Path
 import stat
 
 ROOT = Path(__file__).resolve().parent
-CACHE = ROOT / ".pydeck"
+CACHE = ROOT / ".pydeck" if (ROOT / ".pydeck/options.json").is_file() else ROOT / ".py-cuff"
 CONFIGS = {"pyproject.toml", "uv.toml", "uv.lock", ".python-version", "pipfile", "pipfile.lock",
            "poetry.lock", "pdm.lock", "environment.yml", "environment.yaml", "conda-lock.yml",
            ".condarc", "condarc", "pip.ini", "pip.conf", "pyvenv.cfg", "setup.cfg", "tox.ini",
@@ -54,7 +54,7 @@ def scan(roots, found, stopped=lambda: False, progress=lambda *a: None):
                     if config_file(name) or name in {"python.exe", "conda-meta", "lib"}:
                         names.add(name)
                     if name in {"$recycle.bin", "system volume information", ".git", ".hg", ".svn",
-                                "node_modules", "site-packages", "__pycache__", ".pytest_cache", ".pydeck",
+                                "node_modules", "site-packages", "__pycache__", ".pytest_cache", ".pydeck", ".py-cuff",
                                 ".mypy_cache", ".ruff_cache", ".pnpm-store", "winsxs", "windowsapps",
                                 "cache_data", "code cache", "gpucache", ".gradle", "objects", "vendor"}:
                         continue

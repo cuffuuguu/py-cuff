@@ -46,6 +46,8 @@ def file_entry(p, scope):
 def project_for(p):
     if (p / "pyvenv.cfg").is_file():
         parent = p.parent
+        if p.name == "env" and parent.name.startswith("shared-") and (parent / "packages.in").is_file():
+            return p
         if parent.name.lower() in ("venvs", ".virtualenvs", "envs"):
             return p
         if p.name.lower() in (".venv", "venv", ".env", "env") or related_files(parent):

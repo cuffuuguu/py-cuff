@@ -105,6 +105,10 @@ def conda_records(path):
         return
 
 
+def environment_id(folder):
+    return hashlib.sha256(key(folder).encode()).hexdigest()[:20]
+
+
 def describe(folder):
     p = Path(folder)
     if not p.is_absolute() or not p.name or not p.is_dir():
@@ -138,7 +142,7 @@ def describe(folder):
     name = "base" if base else p.name
     if kind == "venv" and name.lower() in (".venv", "venv", ".env", "env"):
         name = p.parent.name or name
-    return dict(id=hashlib.sha256(key(p).encode()).hexdigest()[:20], name=name,
+    return dict(id=environment_id(p), name=name,
                 path=str(p), exe=str(py), kind=kind, version=version, base=base,
                 issue=missing, current=key(p) == key(sys.prefix))
 

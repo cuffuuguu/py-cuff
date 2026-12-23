@@ -1,0 +1,105 @@
+"""Windows CLI. No subcommand resolves a project and prints one interpreter path."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+def emit_json(data):
+    print(json.dumps(data, ensure_ascii=True, indent=2))
+
+
+def dispatch(argv):
+    from discovery import load
+    from language import translate
+    t = translate if load("options.json", {}).get("lang") == "en" else str
+    parser = argparse.ArgumentParser(prog="py-cuff", description="Resolve a project interpreter, or manage Python and CUDA.")
+    parser.add_argument("--project", default=".", help="Project directory (default: current directory)")
+    parser.add_argument("--json", action="store_true", help="Structured output for doctor, list or init")
+    sub = parser.add_subparsers(dest="mode")
+    gui = sub.add_parser("gui", help="Open the graphical interface")
+    gui.add_argument("--no-browser", action="store_true")
+    gui.add_argument("--port", type=int, default=0)
+    for mode, help_text in (("init","Resolve the interpreter for this project"),
+                            ("doctor","Check Python, pip, CUDA and PATH"),
+                            ("list","List indexed environments")):
+        cmd = sub.add_parser(mode, help=help_text)
+        cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+        cmd.add_argument("--project", default=argparse.SUPPRESS)
+    sub.add_parser("tui", help="Open the terminal menu")
+    sub.add_parser("uninstall", help="Remove the per-user launchers")
+    use = sub.add_parser("use", help="Link an existing environment to this project")
+    use.add_argument("environment", help="Unique environment name, ID, folder or python.exe")
+    run = sub.add_parser("run", help="Run project Python with the remaining arguments")
+    run.add_argument("arguments", nargs=argparse.REMAINDER)
+    # Keep CPython options such as -m and -c untouched.
+    if argv and argv[0] == "run" and len(argv) > 1 and argv[1] not in ("--help","-h","--"):
+        argv = ["run","--",*argv[1:]]
+    args = parser.parse_args(argv)
+    mode = args.mode or "init"
+    if mode == "uninstall":
+        from install import configure
+        configure(remove=True)
+    elif mode == "gui":
+        import py_cuff
+        sys.argv[1:] = ["--port", str(args.port)] + (["--no-browser"] if args.no_browser else [])
+        py_cuff.main()
+    elif mode == "tui":
+        from tui import Terminal
+        Terminal().main()
+    elif mode == "list":
+        from workspace import Workspace
+        rows = Workspace().data["envs"]
+        if args.json:
+            emit_json(rows)
+        else:
+            for row in rows:
+                print(f"{row['id']} {row['tool']:8} {row['version']:10} {row['path']}")
+    elif mode == "doctor":
+        from diagnostics import report, display
+        from project_context import project
+        data = report()
+        state = project(args.project, next(iter(data["commands"]["python"]), ""))
+        data["project"] = state
+        if args.json:
+            emit_json(data)
+        else:
+            print(state["project"], state["python"] or "—", sep="\n")
+            for issue in state["issues"]:
+                print("!", t(issue))
+            display(data, t)
+    else:
+        from project_context import resolve
+        env, toolkit = resolve(args.project, getattr(args, "environment", None))
+        if mode == "run":
+            from gpu import session_env
+            arguments = args.arguments
+            if arguments[:1] == ["--"]:
+                arguments = arguments[1:]
+            raise SystemExit(subprocess.call([env["exe"], *arguments], env=session_env(env, toolkit),
+                                             cwd=Path(args.project).resolve()))
+        if args.json:
+            emit_json({"python":env["exe"], "id":env["id"], "toolkit":toolkit})
+        else:
+            print(env["exe"])
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        dispatch(sys.argv[1:] if argv is None else argv)
+    except (KeyboardInterrupt, EOFError):
+        raise SystemExit(130)
+    except (ValueError, OSError, StopIteration, subprocess.SubprocessError) as exc:
+        from discovery import load
+        from language import translate
+        message = str(exc) or "Environment unavailable"
+        print(translate(message) if load("options.json", {}).get("lang") == "en" else message, file=sys.stderr)
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()

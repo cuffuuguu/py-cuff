@@ -84,3 +84,15 @@ html[lang=en] .stats span{font-size:12px}
 @media(max-width:1100px){html[lang=en] header button{padding:6px 8px;font-size:12px}html[lang=en] .hero{background-size:24% auto,cover}html[lang=en] .stats button{padding-inline:10px}}
 @media(max-width:920px){html[lang=en] body nav button{font-size:11px;white-space:normal;line-height:1.1}html[lang=en] .stats span svg{display:none}}
 @media(max-width:730px){html[lang=en] .hero{background-size:cover}html[lang=en] .stats button span{white-space:normal;text-align:left}header h1{width:65%}}
+.lab{padding:22px 24px 18px;background:linear-gradient(110deg,#142b3d,#175552);color:white;border-radius:14px;margin-bottom:20px}
+.labhead,.facts,.pills,.diff .line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.labhead{justify-content:space-between}.caps{font:600 11px/2 Consolas;letter-spacing:2px;color:#87e8cf}
+.lab h2{font-size:22px}.lab p,.lab .pills{font-size:13px;color:#c8f3e9}.lab p{margin-bottom:0}
+.facts{margin-top:20px;gap:20px}.facts b{font:600 22px/1.3 "Segoe UI",sans-serif}.facts small{display:block;font-size:13px}
+.lab small{color:#c3deda}.facts b:not(:first-child){padding-left:20px;border-left:1px solid #8ba9b660}
+.pills{gap:6px;margin:14px 0}.pills span{background:#e5f5f1;color:#145f57;padding:4px 9px;font-size:12px;border-radius:8px}
+.lab .pills span{background:#ffffff16;color:#cdfaec;border:1px solid #ffffff21}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair .field{min-width:0}.source{cursor:pointer}.source input{accent-color:#007863;width:17px;height:17px}.source span{font-size:12px}
+.report{margin:0 0 16px;gap:12px}.report b{font-size:17px;color:#107462}.diff{max-height:42vh;overflow:auto}.diff .line{font-size:12px}.diff b{width:35%;overflow-wrap:anywhere}
+progress{accent-color:var(--green);width:100%}.inside .line.source{gap:10px}.source:hover{background:#f3faf8}
+@media(max-width:700px){.pair{display:block}.lab{padding:14px}.facts b{font-size:16px}.facts b:not(:first-child){padding-left:8px}.facts{gap:9px}}

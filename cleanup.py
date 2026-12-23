@@ -6,10 +6,13 @@ import stat
 import compatibility
 from inventory import describe, norm, packages
 from records import snapshot
+from research import transition, runtime
 
 
 def validate(ws, env):
-    shared = ws.environment(ws.options.get("shared"))
+    shared = next((e for e in ws.data["envs"] if e["id"] == ws.options.get("shared")), None)
+    if not shared:
+        raise ValueError("請先建立共用超集合。")
     path = Path(env["path"])
     project = Path(env["project"])
     if (env["kind"] != "venv" or env["current"] or env["id"] == shared["id"] or
@@ -18,6 +21,10 @@ def validate(ws, env):
         raise ValueError("只支援已轉移的專案 .venv 或 venv。")
     if not describe(shared["path"]) or not Path(shared["exe"]).is_file():
         raise ValueError("共用環境失效。")
+    if path.resolve() != path or path in Path(shared["path"]).resolve().parents:
+        raise ValueError("不支援連結目錄。")
+    if transition(runtime(env), runtime(shared)):
+        raise ValueError("Python 或 PyTorch 後端不同，保留舊環境。")
     profiles = ws.options.get("profiles", [])
     if any(p["id"] == env["id"] for p in profiles):
         raise ValueError("仍有專案連結到這個環境。")
@@ -39,6 +46,20 @@ def validate(ws, env):
     if missing:
         raise ValueError("共用環境缺少：" + "、".join(sorted(missing)[:10]))
     return path
+
+
+def preview(ws):
+    rows = []
+    for e in ws.data["envs"]:
+        if e["kind"] != "venv" or e["id"] == ws.options.get("shared"):
+            continue
+        reason = ""
+        try:
+            validate(ws, e)
+        except (ValueError, OSError, RuntimeError) as exc:
+            reason = str(exc)
+        rows.append(dict(id=e["id"], reason=reason))
+    return rows
 
 
 def retire(ws, env, data):

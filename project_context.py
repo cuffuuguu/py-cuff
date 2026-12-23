@@ -1,0 +1,162 @@
+"""Explain a project's interpreter selection without importing its code or changing state."""
+from pathlib import Path
+import os
+
+from discovery import key, load
+from inventory import describe, environment_id
+from workspace import related_files
+from research import lock_status
+from compatibility import check
+
+
+def locate(folder, profiles):
+    start = Path(folder).resolve(strict=True)
+    if not start.is_dir():
+        raise ValueError("請指定已存在的專案資料夾。")
+    registered = {key(p["path"]) for p in profiles}
+    for current in (start, *start.parents):
+        if current == current.parent and current != start:
+            break
+        names = {p.name.lower() for p in related_files(current)}
+        if (key(current) in registered or (current / ".git").exists()
+                or names.intersection({"pyproject.toml","uv.lock","pipfile","setup.py","environment.yml",
+                                       "environment.yaml","requirements.txt","requirements.in",".python-version"})
+                or any((current / n / "pyvenv.cfg").is_file() for n in (".venv","venv",".env","env"))):
+            return current
+    return start
+
+
+def project(folder, first_python="", options=None, envs=None):
+    options = options if options is not None else load("options.json", {})
+    profiles = options.get("profiles", [])
+    root = locate(folder, profiles)
+    link = next((p for p in profiles if key(p["path"]) == key(root)), None)
+    configs = sorted(f.name for f in related_files(root))
+    warnings, local = [], []
+    for name in (".venv","venv",".env","env"):
+        p = root / name
+        if (p / "pyvenv.cfg").is_file():
+            e = describe(p.resolve())
+            if e:
+                local.append(e)
+    selected = None
+    source = "none"
+    if link:
+        source = "py-cuff"
+        if envs is None:
+            candidates = (p for p in load("index.json", []) if environment_id(p) == link["id"])
+            selected = next((describe(p) for p in candidates), None)
+        else:
+            selected = next((e for e in envs if e["id"] == link["id"]), None)
+        if not selected:
+            warnings.append("原連結失效，請先確認專案環境。")
+        elif any(selected["id"] != e["id"] for e in local):
+            warnings.append("已有其他本機環境，請勿自動重建。")
+    elif len(local) == 1:
+        selected, source = local[0], "venv"
+    elif len(local) > 1:
+        warnings.append("找到多個虛擬環境，請先指定專案連結。")
+    else:
+        warnings.append("未辨識出專案環境，請先檢查可沿用環境。")
+    data = dict(project=str(root), files=configs, lock=lock_status(root), source=source,
+                shell=first_python, python="", local=[e["exe"] for e in local],
+                toolkit=link.get("toolkit","") if link else "", issues=warnings,
+                owners=[])
+    if selected:
+        data["owners"] = [p["path"] for p in profiles if p["id"] == selected["id"]]
+        data["python"] = selected["exe"]
+        if selected["issue"] or not os.path.isfile(selected["exe"]):
+            warnings.append(selected["issue"] or "找不到 python.exe")
+        else:
+            if not first_python or key(first_python) != key(selected["exe"]):
+                warnings.append("終端機 Python 與專案不同。")
+            try:
+                check(root, selected)
+            except (ImportError, ValueError, OSError) as exc:
+                warnings.append(str(exc))
+            if len(data["owners"]) > 1 or selected["id"] == options.get("shared"):
+                warnings.append("共用環境，變更套件會影響其他專案。")
+    data["status"] = "review" if warnings else "matched"
+    return data
+
+
+def _bootstrap(ws, root):
+    """One offline starter environment for blank projects until a full build is selected."""
+    import subprocess
+    import sys
+    from discovery import CACHE
+    from operations import tool_path
+    if related_files(root) or (root / "src").exists() or any(root.glob("*.py")):
+        raise ValueError("請指定現有環境：py-cuff use <name-or-path>")
+    target = CACHE / "runtimes" / "starter"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        uv = tool_path("uv", ws.options.get("tools", {}))
+        if uv:
+            cmd = [uv, "venv", "--quiet", "--no-project", "--offline", "--no-config", "--no-python-downloads",
+                   "--python", sys.executable, str(target)]
+        else:
+            cmd = [sys.executable, "-I", "-m", "venv", str(target)]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=sys.stderr)
+    env = describe(target)
+    if not env or env["issue"] or env["kind"] != "venv":
+        raise ValueError("環境已失效，請重新掃描。")
+    ws.known.add(str(target))
+    ws.refresh()
+    ws.options["shared"] = env["id"]
+    return ws.environment(env["id"])
+
+
+def resolve(folder=".", requested=None):
+    from discovery import save, ROOT
+    from workspace import Workspace
+    options = load("options.json", {})
+    profiles = options.get("profiles", [])
+    root = locate(folder, profiles)
+    if requested is None:
+        state = project(root, options=options)
+        if state["source"] != "none":
+            if not state["python"]:
+                raise ValueError("原連結失效，請先確認專案環境。")
+            exe = Path(state["python"])
+            where = exe.parent.parent if exe.parent.name.lower() == "scripts" else exe.parent
+            resolved = describe(where)
+            if not resolved or resolved["issue"]:
+                raise ValueError("環境已失效，請重新掃描。")
+            return resolved, state["toolkit"]
+        if state["local"]:
+            raise ValueError("找到多個虛擬環境，請先指定專案連結。")
+    if root == root.parent or root == Path.home() or root == ROOT:
+        raise ValueError("請指定已存在的專案資料夾。")
+    ws = Workspace()
+    if requested is not None:
+        path = Path(requested).expanduser()
+        if path.is_absolute():
+            if path.name.lower() == "python.exe":
+                path = path.parent.parent if path.parent.name.lower() == "scripts" else path.parent
+            if not describe(path):
+                raise ValueError("環境已失效，請重新掃描。")
+            ws.known.add(str(path.resolve()))
+            ws.refresh()
+            requested = environment_id(path.resolve())
+        matches = [e for e in ws.data["envs"] if e["id"] == requested or e["name"].casefold() == requested.casefold()]
+        if len(matches) != 1:
+            raise ValueError("請指定唯一環境：py-cuff list")
+        selected = matches[0]
+    elif ws.options.get("shared"):
+        selected = ws.environment(ws.options["shared"])
+    else:
+        selected = _bootstrap(ws, root)
+    if selected["issue"]:
+        raise ValueError(selected["issue"])
+    check(root, selected)
+    from records import before_link
+    before_link(ws, root, "變更連結前")
+    current = ws.options.get("profiles", [])
+    ws.options["profiles"] = [dict(path=str(root), id=selected["id"], toolkit="")] + [
+        p for p in current if key(p["path"]) != key(root)]
+    ws.known.add(str(root))
+    ws.refresh()
+    save("options.json", ws.options)
+    return selected, ""
+

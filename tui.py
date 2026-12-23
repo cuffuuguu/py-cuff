@@ -1,4 +1,4 @@
-"""PyDeck terminal interface. Uses the same local application without HTTP."""
+"""py-cuff terminal interface. Uses the same local application without HTTP."""
 import os
 from pathlib import Path
 import sys
@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 
 from language import translate
-from pydeck import App
+from py_cuff import App
 
 
 class Terminal:
@@ -22,7 +22,7 @@ class Terminal:
         return (en or translate(zh)) if self.en else zh
 
     def title(self, label):
-        line = "  PyDeck   /   " + self.t(label) + "   "
+        line = "  py-cuff   /   " + self.t(label) + "   "
         print(("\033[2J\033[H\033[1;30;106m" + line + "\033[0m") if sys.stdout.isatty() else line)
         print("─" * 62)
 
@@ -94,6 +94,24 @@ class Terminal:
         return self.choose("專案與環境", [e for e in self.ws.data["envs"] if not base or e["kind"] != "venv"],
                            lambda e:f"{e['tool']:7} {e['version']:9} {e['name']}  {e['path']} {self.t(e['issue'])}")
 
+    def compare(self, source, target):
+        report = self.api("compare", dict(**source, target=target))
+        for k in ("old", "new"):
+            r = report[k]
+            print(k, "Python", r["python"], "torch", r["torch"] or "—", r["backend"])
+        print(" · ".join(report["warnings"]))
+        for row in report["changes"]:
+            print("◆" if row["ai"] else " ", row["name"], row["before"] or "—", "→", row["after"] or "—")
+        print(len(report["changes"]), self.t("項"))
+
+    def switch(self, p):
+        shared = self.ws.options.get("shared")
+        if not shared:
+            raise ValueError("請先建立共用超集合。")
+        self.compare({"id":p["id"]}, shared)
+        if self.confirm("確認切換", "Confirm switch"):
+            self.api("useShared", dict(**p, reviewed=True))
+
     def manage(self):
         e = self.pick_env()
         if not e:
@@ -103,6 +121,7 @@ class Terminal:
             print(e["exe"], *e["files"], sep="\n")
             print(self.t("\n [1] 套件管理  [2] 安裝套件  [3] 檢查相依性  [4] 匯出依賴\n [5] 開啟終端機  [6] 儲存快照  [7] 連結專案  [8] 切換至超集合\n [9] 清理舊環境  [F] 開啟資料夾  [B] 安裝 pip",
                          "\n [1] Packages  [2] Install  [3] Check  [4] Export\n [5] Terminal  [6] Snapshot  [7] Link project  [8] Use shared\n [9] Retire old venv  [F] Open folder  [B] Install pip"))
+            print(self.t(" [X] 比較環境  [M] 尋找可沿用環境", " [X] Compare environments  [M] Find reusable environments"))
             if e["uvProject"]:
                 print(self.t(" [S] 依鎖定檔同步  [A] 加入依賴  [D] 移除依賴",
                              " [S] Sync locked  [A] Add dependency  [D] Remove dependency"))
@@ -110,7 +129,25 @@ class Terminal:
             if not k:
                 break
             data = dict(id=e["id"])
-            if k == "1":
+            if k == "x":
+                target = self.pick_env()
+                if target:
+                    self.compare(data, target["id"])
+                    self.wait()
+            elif k == "m":
+                matches = self.api("reuse", data)
+                if not matches:
+                    print(self.t("沒有找到符合條件的現有環境。"))
+                    self.wait()
+                    continue
+                choice = self.choose("尋找可沿用環境", matches, lambda r:self.ws.environment(r["id"])["path"])
+                if choice:
+                    self.compare(data, choice["id"])
+                    print(e["project"])
+                    if self.confirm("沿用此環境", "Link this project to the selected environment"):
+                        existing = next((p for p in self.ws.options.get("profiles", []) if p["path"] == e["project"]), {})
+                        self.api("profile", dict(path=e["project"], id=choice["id"], toolkit=existing.get("toolkit","")))
+            elif k == "1":
                 item = self.choose("套件管理", self.api("packages", data),
                                    lambda p:f"{p['source']:7} {p['name']}  {p['version']}")
                 if item:
@@ -137,7 +174,11 @@ class Terminal:
                 path = input(self.t("專案資料夾", "Project folder") + f" [{e['project']}] ") or e["project"]
                 kit = self.toolkit()
                 if kit is not None and self.confirm():
-                    self.api("profile" if k == "7" else "useShared", dict(**data, path=path, toolkit=kit))
+                    profile = dict(**data, path=path, toolkit=kit)
+                    if k == "8":
+                        self.switch(profile)
+                    else:
+                        self.api("profile", profile)
             elif k == "9":
                 print(self.t("將整個舊環境移至資源回收筒。快照不含檔案。", "Move the whole venv to Recycle Bin. Snapshots contain no files."))
                 if self.confirm("我已在共用環境測試專案並備份資料", "Backed up and tested in shared environment"):
@@ -159,6 +200,9 @@ class Terminal:
             if f and self.confirm("用記事本編輯", "Edit in Notepad"):
                 self.api("edit", f)
         elif key == "3":
+            from diagnostics import display
+            display(self.api("doctor", {}), self.t)
+            self.wait()
             s = self.ws.snapshot()
             print(s["resolved"], s["variables"])
             for p in s["paths"]:
@@ -177,7 +221,12 @@ class Terminal:
         elif key == "5":
             g = self.choose("重複套件", self.api("duplicates", {}), lambda g:f"{g['name']} {g['version']} ×{len(g['copies'])}")
             if g:
-                for row in self.api("measure", g):
+                verify = self.confirm("驗證內容", "Verify independent files with SHA-256")
+                report = self.api("audit", dict(**g, verify=verify))
+                print(self.t("已共用"), f"{report['shared']/1048576:.2f} MiB")
+                if verify:
+                    print(self.t("已驗證重複"), f"{report['verified']/1048576:.2f} MiB")
+                for row in report["rows"]:
                     print(self.ws.environment(row["id"])["path"], f"{row['size']/1048576:.2f} MiB", self.t("含硬連結"), f"{row['linked']/1048576:.2f} MiB")
                 self.wait()
         elif key == "6":
@@ -187,13 +236,31 @@ class Terminal:
                 print(r["exe"], r["toolkit"])
                 for p in record["packages"]:
                     print(p["source"], p["name"], p["version"])
+                if self.confirm("比較環境", "Compare with an environment"):
+                    target = self.pick_env()
+                    if target:
+                        self.compare({"key":r["key"]}, target["id"])
                 if self.confirm("切回原環境", "Restore original project link"):
                     self.api("restore", r)
         elif key == "7":
             e = self.pick_env(True)
             if e:
+                runtimes = self.api("union", {})["runtimes"]
+                for n, r in enumerate(runtimes, 1):
+                    print(f"{n:2}  {r['python']:8} {r['torch']:14} {r['backend']:6}", self.ws.environment(r["id"])["path"], r["lock"])
+                choice = input(self.t("來源編號用逗號分隔，T 僅 PyTorch，留空全部 ", "Source numbers separated by commas, T for PyTorch, blank for all ")).strip()
+                ids = None
+                if choice.lower() == "t":
+                    ids = [r["id"] for r in runtimes if r["torch"]]
+                elif choice:
+                    numbers = {int(v.strip()) for v in choice.split(",")}
+                    if not numbers or min(numbers)<1 or max(numbers)>len(runtimes):
+                        raise ValueError("請選擇來源環境。")
+                    ids = [runtimes[n-1]["id"] for n in sorted(numbers)]
+                backend = input(self.t("PyTorch 來源", "PyTorch backend") + " [auto / cpu / cu128 / uv default = Enter] ").strip()
+                local = self.confirm("工具目錄 · 同磁碟快取", "Store the shared environment and uv cache together under py-cuff")
                 rules = input(self.t("衝突規則，以逗號分隔。留空使用最新版 ", "Optional overrides, e.g. numpy==1.26.4,-torch. Blank for latest "))
-                self.command(e, "shared", rules=rules.replace(",", "\n"))
+                self.command(e, "shared", selected=ids, backend=backend, local=local, rules=rules.replace(",", "\n"))
         elif key == "8":
             p = self.choose("已連結專案", self.ws.options.get("profiles", []), lambda p:p["path"]+"  "+p["toolkit"])
             if p:
@@ -201,7 +268,10 @@ class Terminal:
                 if k == "t":
                     self.api("terminal", dict(**p, project=p["path"]))
                 elif k in ("s","u") and self.confirm():
-                    self.api("useShared" if k == "s" else "unlink", p)
+                    if k == "s":
+                        self.switch(p)
+                    else:
+                        self.api("unlink", p)
         elif key == "9":
             path = input(self.t("留空掃描所有本機固定磁碟 "))
             self.api("scan", {"path":path})
@@ -223,6 +293,10 @@ class Terminal:
                                  version=input("Python [3.12] ") or "3.12" if kind=="conda" else "")
         elif key == "r":
             self.ws.refresh()
+        elif key == "d":
+            for item in self.api("retirePreview", {}):
+                print(self.ws.environment(item["id"])["path"], self.t(item["reason"] or "可進一步檢查"))
+            self.wait()
         elif key == "j":
             for job in self.app.jobs:
                 print(self.t(job["name"]), job["state"], job["cmd"], job["log"])
@@ -232,8 +306,8 @@ class Terminal:
         while True:
             self.title("專案與環境")
             print(len(self.ws.data["envs"]), self.t("個環境"), " · ", len(self.ws.data["configs"]), self.t("設定檔"))
-            labels = ["專案與環境","設定檔","路徑管理","CUDA 管理","重複套件","環境快照","共用超集合","已連結專案","掃描環境","建立環境","操作紀錄"]
-            for k,label in zip("123456789CJ", labels):
+            labels = ["專案與環境","設定檔","路徑管理","CUDA 管理","重複套件","環境快照","共用超集合","已連結專案","掃描環境","建立環境","操作紀錄","清理預演"]
+            for k,label in zip("123456789CJD", labels):
                 print(f" [{k}]  {self.t(label)}")
             print(self.t("\n [R] 重新整理    [L] English    [Q] 離開", "\n [R] Refresh    [L] 繁體中文    [Q] Quit"))
             key = input(" › ").strip().lower()

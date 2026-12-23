@@ -1,4 +1,5 @@
 .pydeck/
+.py-cuff/
 __pycache__/
 *.py[cod]
 .venv/

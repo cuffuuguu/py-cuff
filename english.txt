@@ -56,9 +56,9 @@ Python 相關|Python tools
 依修改時間排序|Recently changed first
 使用記事本編輯|Edit in Notepad
 工具執行檔|Executables
-本工具實際使用的位置|Resolved by PyDeck
+本工具實際使用的位置|Resolved by py-cuff
 搜尋順序|search order
-啟動時的快照，修改後請重開 PyDeck|Restart PyDeck after editing PATH
+啟動時的快照，修改後請重開 py-cuff|Restart py-cuff after editing PATH
 重複|Duplicate
 同名同版本|Matching versions
 組|groups
@@ -145,7 +145,7 @@ Python 相關|Python tools
 預設順序|Default order
 包含隱藏的虛擬環境。略過連結、套件目錄與無法存取的資料夾。可在掃描期間繼續瀏覽。|Includes hidden environments. Skips links, package folders and inaccessible directories. You can keep browsing.
 開始掃描|Start scan
-只影響 PyDeck。留空使用自動偵測的位置。|Only affects PyDeck. Leave blank to detect automatically.
+只影響 py-cuff。留空使用自動偵測的位置。|Only affects py-cuff. Leave blank to detect automatically.
 儲存|Save
 解除專案連結|Unlink project
 保留專案檔案與 Python 環境。|Project files and Python environments will be preserved.
@@ -168,7 +168,7 @@ Python 相關|Python tools
 掃描停止|Scan stopped
 掃描完成|Scan finished
 ，無法讀取|, unreadable
-連線中斷，請確認 PyDeck 仍在執行。|Disconnected. Make sure PyDeck is still running.
+連線中斷，請確認 py-cuff 仍在執行。|Disconnected. Make sure py-cuff is still running.
 全機共用超集合|Shared environment
 目前共用環境|Current shared environment
 檢視環境|Inspect
@@ -187,7 +187,7 @@ Python 相關|Python tools
 預設交給 uv 解析|Resolve with uv
 預覽建立與更新|Preview build
 專案切換|Switch projects
-保留原環境，僅更新 PyDeck 連結|Only PyDeck links change
+保留原環境，僅更新 py-cuff 連結|Only py-cuff links change
 已共用|Shared
 路徑失效|Unavailable
 切換至超集合|Use shared
@@ -277,6 +277,84 @@ Python 相關|Python tools
 安裝套件前|Before installation
 同步 uv 專案|Sync uv project
 移至資源回收筒前|Before recycling
+研究環境整合|AI research environments
+選擇來源|Select sources
+來源環境|Sources
+候選套件|Candidates
+來源包含不同的 PyTorch 後端。請先選擇建置目標，原專案會保留至確認切換。|Multiple PyTorch builds detected. Review the target backend before switching projects.
+PyTorch 來源|PyTorch backend
+沿用 uv 設定|Use uv settings
+依驅動選擇|Detect from driver
+自訂 CUDA|Custom CUDA
+uv 快取與安裝位置|uv cache and environment
+使用者目錄 · uv 預設快取|Home · default uv cache
+工具目錄 · 同磁碟快取|py-cuff · same-volume cache
+選擇工具目錄可將共用環境和 uv 快取放在同一磁碟。硬連結失敗時 uv 可能複製檔案。PyTorch 後端與系統 Toolkit 分開設定。|Choose py-cuff to store the environment and cache together. uv may copy files if linking fails. PyTorch wheels and the system Toolkit are configured separately.
+僅 PyTorch|PyTorch only
+清除選擇|Clear
+勾選要整合的來源。未選取的環境仍保留在電腦，僅影響此次建置清單。|Choose which inventories to merge. This selection never removes existing environments.
+套用來源|Apply sources
+新增|Added
+未包含|Missing
+版本或來源不同|Changed
+套件版本與來源相同|Identical versions and sources
+只更改專案連結。請先檢查 Python 版本、CUDA 後端與套件差異，切換後請實測。|Only the link changes. Review Python, CUDA and packages, then test the project after switching.
+比較目標|Compare against
+環境差異|Environment differences
+比較環境|Compare
+沿用此環境|Reuse
+確認切換|Confirm switch
+尋找可沿用環境|Find reusable environments
+比對相同 Python 主次版本、PyTorch 後端及套件版本。只列出涵蓋來源套件的虛擬環境，仍須實測專案。|Requires matching Python major/minor, PyTorch backend and package versions. Test the project before retiring its old environment.
+額外|Extra
+比較|Compare
+沒有找到符合條件的現有環境。|No reusable environment found.
+清理預演|Cleanup preview
+只檢查資格，不變更任何檔案。清理前還會重新驗證。|Read-only eligibility check. py-cuff checks again before moving files.
+可進一步檢查|Ready for review
+檢視結果|Show results
+檢視|Review
+同版本可能有不同編譯內容。先量測，再選擇是否逐檔驗證。硬連結不計入重複候選。|Builds can differ within one version. Inspect a group, then verify file contents. Already linked files are excluded.
+清單大小|Logical size
+已共用只統計清單間相同檔案識別碼。驗證只讀取相對位置及大小相同的獨立檔案，使用 SHA-256 比對內容。數字為邏輯大小，不等於可釋放空間。|Shared bytes count repeated file IDs across manifests. SHA-256 compares independent files at matching paths with equal lengths. Logical size is not a forecast of free space.
+已驗證重複|Verified duplicates
+驗證內容|Verify contents
+只讀比對，可關閉視窗繼續瀏覽。|Read-only comparison. Close this window to keep browsing.
+已儲存快照並更新連結|Snapshot saved and link updated.
+請選擇來源環境。|Choose at least one source.
+請檢查 PyTorch 後端。|Check the PyTorch backend.
+PyTorch 後端不符，保留舊連結。|PyTorch backend mismatch. Previous links preserved.
+Python 或 PyTorch 後端改變，請手動確認。|Review Python or PyTorch backend changes.
+Python 或 PyTorch 後端不同，保留舊環境。|Different Python or PyTorch backend. Keep the old environment.
+請確認執行環境變更：|Review runtime changes –
+請核對 .python-version|Check .python-version
+舊於專案宣告|Older than manifest
+比對進行中。|Comparison in progress.
+已停止|Stopped
+環境變數檢查|Environment diagnostics
+目前程序 / 使用者 / 系統|Process / User / System
+目前程序|Process
+請指定現有環境：py-cuff use <name-or-path>|Select an existing environment with py-cuff use <name-or-path>
+請指定唯一環境：py-cuff list|Choose a unique environment with py-cuff list
+系統|System
+其他位置|Other locations
+原連結失效，請先確認專案環境。|Broken link. Review the project environment first.
+已有其他本機環境，請勿自動重建。|Another local environment exists. Do not rebuild automatically.
+找到多個虛擬環境，請先指定專案連結。|Multiple environments found. Choose a project link.
+未辨識出專案環境，請先檢查可沿用環境。|No project environment found. Check reusable environments first.
+終端機 Python 與專案不同。|Shell Python differs from the project interpreter.
+共用環境，變更套件會影響其他專案。|Shared environment. Changes may affect other projects.
+相對路徑或空項目|Relative or empty entry
+未檢查網路路徑|Network path skipped
+未在 PATH 找到|Not found on PATH
+Windows 應用程式別名優先|Windows app alias has priority
+與 Python 路徑不一致，建議使用 python -m pip|Different location from Python. Prefer python -m pip.
+與優先 Python 不一致|Does not match the first Python
+可能有巢狀環境|Possible nested environments
+可能改變匯入或安裝位置|May redirect imports or installation
+使用者與系統值不同|User and system values differ
+與優先 nvcc 不一致|Does not match the first nvcc
+依目前程序的絕對 PATH 目錄判斷。開啟新終端機後，結果可能不同。未執行搜尋到的程式。|Uses absolute PATH directories in this process. A new terminal may differ. No discovered commands were run.
 指令已變更，請重新預覽。|The command changed. Preview it again.
 套件清單已變更，請重新預覽。|The inventory changed. Preview it again.
 請等待目前的操作完成。|Wait for the current operation to finish.

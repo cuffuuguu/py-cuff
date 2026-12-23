@@ -1,11 +1,41 @@
-# PyDeck
+# py-cuff
 
-Windows 上的 Python 工作區。從同一個入口找環境、查看設定檔、比較重複套件，為專案選擇 Python 和 CUDA Toolkit。
+Windows 上給開發者和 AI 程式助理使用的 Python 工作區。在建立環境或安裝套件前，先辨識目前專案、Python、套件來源與 CUDA 後端，優先沿用可用的研究環境。
+
+## 安裝與第一次使用
+
+在固定的專案目錄雙擊 **Install.cmd**，或執行 `python -E -s install.py`。安裝程式將輕量啟動器放進 `%LOCALAPPDATA%\Programs\py-cuff\bin`，只在使用者 PATH 新增這個資料夾，保留既有項目的順序和變數形式。啟動器指向這份原始碼及安裝時使用的 Python。移動資料夾前請先執行 `py-cuff uninstall`，移動後再安裝。解除安裝保留專案、索引、快照及所有環境。
+
+開啟新終端機。在任何專案目錄都能使用以下指令。如果使用 IDE 的整合終端機，可能要重開 IDE。
+
+| 指令 | 用途 |
+|---|---|
+| `py-cuff` | 解析目前專案的環境，成功時只輸出 Python 執行檔路徑 |
+| `py-cuff gui` | 開啟本機圖形介面 |
+| `py-cuff tui` | 文字選單與互動操作 |
+| `py-cuff doctor` | 檢查目前專案、PATH、Python 和 CUDA 變數 |
+| `py-cuff run train.py` | 使用選定的 Python 和連結的 CUDA 設定執行訓練程式 |
+| `py-cuff run -m pytest` | 使用同一環境執行模組 |
+| `py-cuff use <名稱或完整路徑>` | 把專案連到既有環境，同名時請用完整路徑或 ID |
+| `py-cuff list --json` | 讀取已知環境並更新本機索引 |
+| `py-cuff --project "D:\projects\example"` | 明確指定專案路徑 |
+
+### 新專案
+
+進入新專案後執行 `py-cuff`。它依序採用已保存的專案連結、唯一可辨識的本機虛擬環境、符合需求的共用環境。多個本機環境或失效的連結需要先執行 `py-cuff use` 選擇，不會靜默重建。既有專案的詳細衝突可用 `py-cuff doctor` 檢查。
+
+沒有共用環境時，首次在沒有 Python 檔案、src 或已知設定檔的新目錄執行，會用目前啟動器的 Python 離線建立一個 starter 虛擬環境。後續新專案會共用它。這只建立一次，不下載第三方套件，也不會在每個專案寫入 .venv。共用環境的套件變動會影響所有連結專案。
+
+CLI 不會改變父終端機。使用 `py-cuff run` 或輸出的完整 Python 路徑執行程式。`py-cuff run` 會沿用 Python 的結束碼。只在信任的專案和環境中執行。
+
+診斷只列出白名單內的變數，分開呈現目前程序、使用者和系統值。指令搜尋只檢查目前 PATH 的本機絕對路徑，跳過相對目錄與網路路徑。Shell alias、函式及啟動腳本仍可能影響實際解析結果。CLI 中的 `--json` 輸出可用於自動化，詳細的 doctor 輸出包含本機路徑，請勿直接公開。
+
+## 不安裝也能開啟
 
 | 介面 | 開啟方式 | 切換語言 |
 | --- | --- | --- |
-| GUI | 雙擊 **PyDeck.cmd** 或執行 `python -E -s pydeck.py` | 右上角 **EN / 繁中** |
-| TUI | 雙擊 **PyDeck-TUI.cmd** 或執行 `python -E -s tui.py` | 主選單 **L** |
+| GUI | 雙擊 **py-cuff-gui.cmd** 或執行 `python -E -s py_cuff.py` | 右上角 **EN / 繁中** |
+| TUI | 雙擊 **py-cuff-tui.cmd** 或執行 `python -E -s tui.py` | 主選單 **L** |
 
 Use **EN** in the GUI or **L** in the terminal. Both interfaces share local preferences, snapshots and project links. The GUI runs on a random loopback port. The TUI runs without a web server.
 
@@ -19,9 +49,23 @@ Use **EN** in the GUI or **L** in the terminal. Both interfaces share local pref
 
 1. GUI 首次啟動會掃描本機固定磁碟，優先搜尋 E 槽。TUI 按 **9** 開始。也可以指定資料夾。掃描會略過目錄連結、套件目錄、部分系統與快取資料夾，以及無權讀取的路徑。掃描結果不保證涵蓋所有內嵌或非標準安裝。
 2. 在「專案與環境」按 **/** 搜尋名稱、版本或路徑。TUI 的清單可輸入 **/關鍵字**，以 **N/P** 換頁，Enter 返回。設定檔只索引名稱、路徑與修改時間，編輯時開啟記事本。
-3. 「路徑管理」顯示啟動時的 PATH 順序。可設定 PyDeck 專用的 uv.exe 和 conda.exe 路徑。Windows 環境變數變更後請重開程式。
+3. 「路徑管理」顯示啟動時的 PATH 順序。可設定 py-cuff 專用的 uv.exe 和 conda.exe 路徑。Windows 環境變數變更後請重開程式。
 4. 「連結專案」配對專案資料夾、解譯器與選用的 CUDA。從連結啟動 CMD 只修改該視窗的搜尋路徑與環境變數，不執行 activate 腳本。請用 **python -m pip** 避免誤用 PATH 中其他 pip。IDE 要另外指定對應的 python.exe。uv run 或 uv sync 仍可依專案規則自行建立 .venv。
 5. CUDA 頁分別呈現驅動回報、找到的 Toolkit、nvcc 和環境套件中繼資料。實際 GPU 能力需要另外執行專案測試。套件管理以選取的執行檔或 prefix 為目標。uv 專案依賴操作會改動專案檔案，請先檢視指令。
+
+## AI 研究環境整合
+
+先找可沿用的環境，再決定是否建立超集合。[參考專案、演算法與限制](RESEARCH.md)
+
+| 工作 | GUI | TUI |
+|---|---|---|
+| 避免重建 | 點開 venv → 尋找可沿用環境 → 比較 | 主選單 1，選環境後按 M |
+| 比對已安裝版本與 CPU、CUDA 後端 | 環境或快照 → 比較環境 | 環境按 X，快照用主選單 6 |
+| 驗證重複檔案 | 重複套件 → AI / Sci → 選套件 → 驗證內容 | 主選單 5，選套件後確認驗證 |
+| 建立共用環境 | 共用超集合 → 選擇來源 | 主選單 7，指定來源編號或輸入 T 選 PyTorch |
+| 查看回收限制 | 重複套件 → 清理預演 | 主選單 D |
+
+GUI 可在背景比對內容或按停止。檔案多、磁碟速度慢時可能需要數分鐘。此操作不會直接把既有套件改成硬連結。
 
 ## 共用超集合
 
@@ -30,17 +74,18 @@ Use **EN** in the GUI or **L** in the terminal. Both interfaces share local pref
 - 依已安裝的 Python 發行套件名稱合併，略過管理工具、沒有 Python 中繼資料的 Conda 原生套件和僅從本機或直接網址安裝的套件。沒有相容 wheel 的項目需要個別處理。
 - 對已辨識的 venv 專案及手動連結專案，讀取根目錄的 requirements.txt、requirements.in、constraints.txt 和 pyproject.toml 的一般依賴與 Python 限制。特殊來源、動態內容、巢狀需求或其他格式可能需要保留個別環境。此工具不保證完整重現開發群組、選用依賴、鎖定檔、CUDA ABI 或任意安裝腳本。
 - uv 以最高相容版本解析，建立獨立候選環境，再同步並檢查依賴。衝突時檢視輸出，輸入一行一條的 `numpy==1.26.4` 或 `-numpy` 等規則再預覽。TUI 用逗號分隔。排除只取消直接需求，其他套件仍可能需要它。無法同時滿足的限制不能強制共存。
-- 共用環境放在使用者目錄下的 .pydeck/shared-識別碼/env。更新不覆寫上一版。通過檢查後才會改用新版，既有共用連結會再比對專案需求。原本的獨立專案可逐一點「切換至超集合」。只有從 PyDeck 開啟的專案終端機會套用該連結。
+- 共用環境預設放在使用者目錄下的 .py-cuff/shared-識別碼/env。選擇「工具目錄 · 同磁碟快取」時，新版環境和快取會分別放在 py-cuff 目錄下的 .py-cuff/runtimes 和 .py-cuff/uv-cache。建置成功後，此選項也適用於 py-cuff 在同磁碟執行的 uv 套件安裝、更新和專案同步。移動整個工具目錄可能造成已建立的環境路徑失效。
+- 更新不覆寫上一版。通過檢查後才會改用新版，既有共用連結會再比對專案需求。若 Python 主次版本或 PyTorch 後端改變，需手動檢查並決定是否切換。原本的獨立專案可逐一點「切換至超集合」。只有從 py-cuff 開啟的專案終端機會套用該連結。
 - 第一次建置、更新及失敗的嘗試可能增加磁碟用量。uv 可重用快取，實際硬連結取決於磁碟與檔案系統。重複套件量測使用 RECORD 和 Conda 清單的邏輯大小，不能當作實際可釋放空間。
 
 ## 快照和清理
 
 快照儲存路徑、Python 版本、套件清單和已選 Toolkit。切回舊連結需要原環境仍存在。**快照不包含套件檔案、模型或專案資料，無法單靠快照還原已移除的環境。**
 
-先另外備份，在共用環境實測專案與 GPU，再確認其他 IDE、排程和程式均未使用舊環境。「清理舊環境」只支援符合檢查的專案 .venv 或 venv，會將整個目錄交給 Windows 資源回收筒。未清空前可能仍占用空間。PyDeck 不會自動清空或逐檔移除共用函式庫。系統 Python、Conda、含直接來源的環境與仍有其他連結的環境不支援此操作。
+先另外備份，在共用環境實測專案與 GPU，再確認其他 IDE、排程和程式均未使用舊環境。「清理舊環境」只支援符合檢查的專案 .venv 或 venv，會將整個目錄交給 Windows 資源回收筒。未清空前可能仍占用空間。py-cuff 不會自動清空或逐檔移除共用函式庫。系統 Python、Conda、含直接來源的環境與仍有其他連結的環境不支援此操作。
 
 ## 資料與測試
 
-專案下的 .pydeck/ 存放本機索引、快照和偏好，已排除於 Git。操作輸出只保留在目前工作階段。請勿把包含本機路徑、私有套件來源或認證資訊的匯出檔提交至公開儲存庫。
+專案下的 .py-cuff/ 存放本機索引、快照和偏好。更新前已有 .pydeck/options.json 的安裝會沿用 .pydeck/ 資料夾，避免舊環境路徑失效。兩者都已排除於 Git。操作輸出只保留在目前工作階段。請勿把包含本機路徑、私有套件來源或認證資訊的匯出檔提交至公開儲存庫。
 
 執行 `python -m unittest -v`。有 uv 時會用暫存目錄與本機測試 wheel 離線驗證最新版本解析和專案版本上限。

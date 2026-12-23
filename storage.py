@@ -1,7 +1,10 @@
 """Read only package manifests. Do not follow manifest paths outside an environment."""
 import csv
+import hashlib
 import json
 import os
+import stat
+from collections import defaultdict
 from pathlib import Path
 
 from inventory import norm, packages, ROAM
@@ -40,8 +43,28 @@ def manifests(env, item):
     return root, []
 
 
-def measure(envs, name, version):
-    rows, seen = [], set()
+def _signature(st):
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _digest(path, before, stop):
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        if _signature(os.fstat(f.fileno())) != before:
+            return None
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            if stop():
+                raise InterruptedError()
+            digest.update(block)
+        if _signature(os.fstat(f.fileno())) != before:
+            return None
+    return digest.digest()
+
+
+def audit(envs, name, version, verify=False, stop=lambda:False, progress=lambda done,total:None):
+    """Read manifests once, collapse aliases by file ID, hash only plausible pairs."""
+    rows, seen, candidates = [], set(), defaultdict(dict)
+    shared = verified = examined = 0
     for env in envs:
         item = next((p for p in packages(env) if norm(p["name"]) == norm(name)
                      and p["version"] == version), None)
@@ -51,26 +74,69 @@ def measure(envs, name, version):
         rows.append(row)
         try:
             base, files = manifests(env, item)
-            base = base.resolve()
+            if base.resolve() != base.absolute():
+                row["skipped"] += len(files)
+                continue
+            parents = {}
             for filename in set(files):
+                if stop():
+                    raise InterruptedError("已停止")
                 try:
                     rel = Path(filename)
-                    if rel.anchor or ".." in rel.parts:
+                    if rel.anchor or ".." in rel.parts or ":" in filename:
                         row["skipped"] += 1
                         continue
                     p = base / rel
-                    if not p.resolve().is_relative_to(base) or not p.is_file():
+                    if p.parent not in parents:
+                        parents[p.parent] = p.parent.resolve() == p.parent
+                    if not parents[p.parent]:
                         row["skipped"] += 1
                         continue
-                    st = os.stat(p)
-                    ident = (st.st_dev, st.st_ino) if st.st_ino else str(p.resolve())
+                    st = os.lstat(p)
+                    if not stat.S_ISREG(st.st_mode) or getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        row["skipped"] += 1
+                        continue
+                    ident = (st.st_dev, st.st_ino) if st.st_ino else str(p)
                     row["files"] += 1
                     row["size"] += st.st_size
                     if st.st_nlink > 1 or ident in seen:
                         row["linked"] += st.st_size
+                    if ident in seen:
+                        shared += st.st_size
                     seen.add(ident)
+                    if verify and st.st_size and st.st_ino and st.st_nlink == 1:
+                        candidates[(rel.as_posix(), st.st_size)][ident] = (p, _signature(st), row)
                 except (OSError, RuntimeError, ValueError):
                     row["skipped"] += 1
+        except InterruptedError:
+            raise
         except (OSError, ValueError, csv.Error):
             row["skipped"] += 1
-    return rows
+    total = sum(len(files) for files in candidates.values() if len(files) > 1)
+    progress(0, total)
+    for (_, length), files in candidates.items():
+        if len({row["id"] for _, _, row in files.values()}) < 2:
+            continue
+        hashes = set()
+        for path, signature, row in files.values():
+            try:
+                digest = _digest(path, signature, stop)
+            except InterruptedError:
+                raise
+            except OSError:
+                digest = None
+            if not digest:
+                row["skipped"] += 1
+                continue
+            examined += 1
+            if examined % 64 == 0:
+                progress(examined, total)
+            if digest in hashes:
+                verified += length
+            hashes.add(digest)
+    return dict(rows=rows, logical=sum(r["size"] for r in rows), shared=shared,
+                verified=verified if verify else None, examined=examined)
+
+
+def measure(envs, name, version):
+    return audit(envs, name, version)["rows"]
