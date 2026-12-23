@@ -34,8 +34,16 @@ def dispatch(argv):
     run = sub.add_parser("run", help="Run project Python with the remaining arguments")
     run.add_argument("arguments", nargs=argparse.REMAINDER)
     # Keep CPython options such as -m and -c untouched.
-    if argv and argv[0] == "run" and len(argv) > 1 and argv[1] not in ("--help","-h","--"):
-        argv = ["run","--",*argv[1:]]
+    first = 0
+    while first < len(argv):
+        if argv[first] == "--project":
+            first += 2
+        elif argv[first] == "--json" or argv[first].startswith("--project="):
+            first += 1
+        else:
+            break
+    if first + 1 < len(argv) and argv[first] == "run" and argv[first+1] not in ("--help","-h","--"):
+        argv = [*argv[:first+1], "--", *argv[first+1:]]
     args = parser.parse_args(argv)
     mode = args.mode or "init"
     if mode == "uninstall":

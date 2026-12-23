@@ -93,7 +93,7 @@ def _bootstrap(ws, root):
         target.parent.mkdir(parents=True, exist_ok=True)
         uv = tool_path("uv", ws.options.get("tools", {}))
         if uv:
-            cmd = [uv, "venv", "--quiet", "--no-project", "--offline", "--no-config", "--no-python-downloads",
+            cmd = [uv, "venv", "--quiet", "--no-cache", "--no-project", "--offline", "--no-config", "--no-python-downloads",
                    "--python", sys.executable, str(target)]
         else:
             cmd = [sys.executable, "-I", "-m", "venv", str(target)]
@@ -159,4 +159,3 @@ def resolve(folder=".", requested=None):
     ws.refresh()
     save("options.json", ws.options)
     return selected, ""
-

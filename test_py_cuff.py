@@ -215,7 +215,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(discovery.load("options.json", {})["profiles"]), 2)
             self.assertFalse(any(a.iterdir()) or any(b.iterdir()))
             with self.assertRaises(SystemExit) as result:
-                launcher.main(["--project", str(a), "run", "--", "-c", "import sys;sys.exit(7)"])
+                launcher.main(["--project", str(a), "run", "-c", "import sys;sys.exit(7)"])
             self.assertEqual(result.exception.code, 7)
 
     def test_diagnostics_scope_and_resolution(self):
