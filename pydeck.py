@@ -9,10 +9,12 @@ import subprocess
 import threading
 import time
 import webbrowser
+import gpu
 
 from discovery import ROOT, save
 from inventory import packages
 from operations import build, LABELS, run
+from storage import duplicates, measure
 from workspace import Workspace
 
 
@@ -65,6 +67,33 @@ class App:
             return dict(revision=ws.revision, scan=ws.status, latest=self.jobs[0] if self.jobs else None)
         if name == "state":
             return ws.snapshot()
+        if name == "gpu":
+            return gpu.report(ws.data["envs"])
+        if name == "terminal":
+            project = data.get("project")
+            if project and not any(p["path"] == project for p in ws.options.get("profiles", [])):
+                raise ValueError("請先儲存專案。")
+            gpu.terminal(ws.environment(data["id"]) if data.get("id") else None, data.get("toolkit"), project)
+            return {}
+        if name in ("profile", "unlink"):
+            with ws.lock:
+                folder = Path(data["path"].strip())
+                profiles = [p for p in ws.options.get("profiles", []) if Path(p["path"]) != folder]
+                if name == "profile":
+                    if not folder.is_absolute() or not folder.is_dir():
+                        raise ValueError("請指定已存在的專案資料夾。")
+                    e = ws.environment(data["id"])
+                    if e["issue"]:
+                        raise ValueError(e["issue"])
+                    toolkit = data.get("toolkit", "")
+                    if toolkit and not any(k["path"] == toolkit and k["compiler"] for k in gpu.toolkits()):
+                        raise ValueError("請選擇有效的 Toolkit。")
+                    profiles.insert(0, dict(path=str(folder), id=e["id"], toolkit=toolkit))
+                    ws.known.add(str(folder))
+                    ws.refresh()
+                ws.options["profiles"] = profiles
+                save("options.json", ws.options)
+                return ws.snapshot()
         if name == "refresh":
             ws.refresh()
             return ws.snapshot()
@@ -76,6 +105,10 @@ class App:
             return {}
         if name == "packages":
             return packages(ws.environment(data["id"]))
+        if name == "duplicates":
+            return duplicates(ws.data["envs"])
+        if name == "measure":
+            return measure(ws.data["envs"], data["name"], data["version"])
         if name == "jobs":
             return self.jobs
         if name in ("preview", "run"):
