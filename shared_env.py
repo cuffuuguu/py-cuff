@@ -5,6 +5,7 @@ import secrets
 import subprocess
 
 import discovery
+import runtime_upgrade
 from discovery import save
 from inventory import HOME, norm, packages
 from operations import NAME, VERSION, run, tool_path
@@ -31,7 +32,9 @@ def union(ws, selected=None):
                 continue
             if item["source"] == "conda" and name not in metadata:
                 continue
-            if item["source"] != "conda" and name in metadata and (metadata[name] / "direct_url.json").exists():
+            managed_torch = name == "torch" and Path(env["path"]) == runtime_upgrade.ENV
+            if (not managed_torch and item["source"] != "conda" and name in metadata
+                    and (metadata[name] / "direct_url.json").exists()):
                 excluded.add(name)
                 continue
             versions.setdefault(name, set()).add(item["version"])
@@ -96,6 +99,12 @@ def plan(ws, env, data):
     if backend and not re.fullmatch(r"auto|cpu|cu[0-9]{2,3}", backend):
         raise ValueError("請檢查 PyTorch 後端。")
     torch_flags = ["--torch-backend", backend] if backend and "torch" in active else []
+    if backend == runtime_upgrade.BACKEND and "torch" in active:
+        # Neither uv 0.12 nor 0.14 accepts cu135 as a --torch-backend value.
+        if env["version"].split(".")[:2] != runtime_upgrade.PYTHON.split(".")[:2]:
+            raise ValueError("此 cu135 發行檔需要 Python 3.15。")
+        torch_flags = []
+        specs += "torch @ " + runtime_upgrade.WHEEL + "\n"
     cache = ["--cache-dir", str(discovery.CACHE / "uv-cache")] if local else []
     commands = [
         [uv, "pip", "compile", "--python", env["exe"], "--upgrade", "--resolution", "highest",
@@ -107,7 +116,7 @@ def plan(ws, env, data):
     ]
     return dict(cmd="\n".join(subprocess.list2cmdline(c) for c in commands),
                 target=str(target), commands=commands, specs=specs, tag=tag, issues=issues, constraints=constraints,
-                backend=backend if torch_flags else "", local=local, selected=selected,
+                backend=backend if "torch" in active else "", local=local, selected=selected,
                 excluded=inventory["excluded"], count=len(active))
 
 

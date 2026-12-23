@@ -152,7 +152,12 @@ function profileRows(){
  return (S.profiles||[]).filter(p=>hit(p.path,env(p.id)?.name,p.toolkit)).map(p=>`<div class="line linked">${toolIcon('folder')}<div class="grow"><b>${esc(base(p.path))}　·　${esc(env(p.id)?.name||'環境已失效')}　${p.toolkit?'CUDA '+esc(base(p.toolkit)):''}</b>${dim(p.path)}</div>${btn('launch','開啟終端機','terminal',p.path,'soft')+ib('profile','編輯連結','edit',p.path)+ib('unlink','解除連結','x',p.path)}</div>`).join('');
 }
 function gpuPage(){
- return '<h3>顯示卡與驅動程式</h3>'+(gpu.gpus.map(([n,d,t,u,l,c])=>`<div class="gpu"><b>${esc(n)}</b><p>驅動 ${esc(d)}　·　驅動回報 CUDA ${esc(gpu.driverCuda||'—')}</p><p>VRAM　${esc(u)} / ${esc(t)} MiB　　使用率 ${esc(l)}%　　溫度 ${esc(c)} °C</p></div>`).join('')||blank('無法取得 NVIDIA 顯示卡狀態。'))+
+ const r=gpu.release, saved=S.aiRuntime?.path===r.path?S.aiRuntime:null;
+ return `<div class="lab"><div class="caps">WINDOWS x64 / NVIDIA</div>
+ <h2>Python ${esc(r.python)} · PyTorch ${esc(r.torch)} + ${esc(r.backend)}</h2>
+ <p>CUDA Toolkit ${esc(r.cuda)} ${saved?' · '+esc(saved.gpu)+' · '+(S.shared===saved.id?'新專案預設環境':'已登錄'):''}</p>
+ <div class="bar">${btn('runtime-install','並存安裝 GPU 環境','plus','','soft')}${saved?btn('runtime-check','驗證 GPU 環境','check')+btn('details','檢視環境','arrow',saved.id):''}</div></div>`+
+ '<h3>顯示卡與驅動程式</h3>'+(gpu.gpus.map(([n,d,t,u,l,c])=>`<div class="gpu"><b>${esc(n)}</b><p>驅動 ${esc(d)}　·　驅動回報 CUDA ${esc(gpu.driverCuda||'—')}</p><p>VRAM　${esc(u)} / ${esc(t)} MiB　　使用率 ${esc(l)}%　　溫度 ${esc(c)} °C</p></div>`).join('')||blank('無法取得 NVIDIA 顯示卡狀態。'))+
  '<h3>CUDA Toolkit<small>依編譯器位置與 CUDA_PATH 辨識</small></h3>'+gpu.kits.map(k=>`<div class="line">${toolIcon('drive')}<div class="grow"><b>${esc(k.name)}　${k.active?'PATH 優先 ':''}${k.default?'CUDA_PATH ':''}${!k.compiler?'未找到 nvcc':''}</b>${dim(k.path)}</div>${rowActions(k.path)}${k.compiler?ib('kit','搭配環境開啟終端機','terminal',k.path):''}</div>`).join('')+
  Object.entries(gpu.variables).filter(([k])=>k==='CUDA_HOME'||k==='CUDA_PATH').map(([k,p])=>pathRow(k,p)).join('')+
  '<h3>環境內的 GPU 套件<small>只讀取版本資訊，尚未測試 GPU 執行能力</small></h3>'+
@@ -229,6 +234,22 @@ async function action(a,v,el){
   english=(await api('language',{lang:english?'zh':'en'}))==='en';
   chrome();render();return;
  case 'plan':return planShared();
+ case 'runtime-check':
+ case 'runtime-install':{
+  const install=a==='runtime-install',p=await api('preview',{action:a});
+  pending={action:a,cmd:p.cmd};
+  openDlg(modal,install?'並存安裝 GPU 環境':'驗證 GPU 環境',
+   `<b>Python ${esc(p.python)} · torch ${esc(p.torch)}+${esc(p.backend)}</b>
+    <p class="wrap">${esc(p.path)}</p><p class="wrap">${esc(p.toolkit)}</p>
+    <p class="note">驗證會在 GPU 上執行矩陣乘法、反向傳播與卷積，再檢查 nvcc。</p>`+
+    (install?'<p class="note">安裝會下載數 GB。工具鏈與 PyTorch 執行階段分開安裝，不更動系統驅動與舊專案連結。</p><label class="field"><input type="checkbox" id="runtimeDefault"> 作為新專案預設環境</label>':'')+
+    `<pre id="runtimeCommand">${esc(p.cmd)}</pre>`,ok('execute','執行指令'));
+  if(install)$('#runtimeDefault').onchange=e=>{
+   pending.default=e.target.checked;pending.cmd=p.cmd+(pending.default?' --default':'');
+   $('#runtimeCommand').textContent=pending.cmd;
+  };
+  return;
+ }
  case 'switch':{
   const p=projectChoices().find(p=>p.path===v);
   return compareView({id:p.id},S.shared,p);

@@ -311,6 +311,16 @@ uv 快取與安裝位置|uv cache and environment
 可進一步檢查|Ready for review
 可沿用候選|Possible replacement
 原環境仍在原處：|The original folder was not moved –
+升級與驗證|Install or verify GPU runtime
+驗證 GPU 環境|Verify GPU runtime
+GPU 驗證通過|GPU verified
+此 cu135 發行檔需要 Python 3.15。|This cu135 release requires Python 3.15.
+並存安裝 GPU 環境|Install GPU runtime
+新專案預設環境|Default for new projects
+作為新專案預設環境|Use as the default for new projects
+已登錄|Registered
+驗證會在 GPU 上執行矩陣乘法、反向傳播與卷積，再檢查 nvcc。|Run matrix multiplication, backpropagation and convolution on the GPU, then check nvcc.
+安裝會下載數 GB。工具鏈與 PyTorch 執行階段分開安裝，不更動系統驅動與舊專案連結。|The download is several GB. The Toolkit and PyTorch runtime install separately. Existing project links and system drivers stay in place.
 檢視結果|Show results
 檢視|Review
 同版本可能有不同編譯內容。先量測，再選擇是否逐檔驗證。硬連結不計入重複候選。|Builds can differ within one version. Inspect a group, then verify file contents. Already linked files are excluded.

@@ -29,6 +29,12 @@ def dispatch(argv):
         cmd.add_argument("--project", default=argparse.SUPPRESS)
     clean = sub.add_parser("clean", help="Preview old venvs and possible replacements. Never removes files.")
     clean.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    upgrade = sub.add_parser("upgrade", help="Preview a side-by-side Python, CUDA and GPU PyTorch release")
+    mode_group = upgrade.add_mutually_exclusive_group()
+    mode_group.add_argument("--apply", action="store_true", help="Install and verify the pinned release")
+    mode_group.add_argument("--check", action="store_true", help="Verify the installed GPU runtime")
+    upgrade.add_argument("--default", action="store_true", help="Use this release for new projects after --apply")
+    upgrade.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     sub.add_parser("tui", help="Open the terminal menu")
     sub.add_parser("uninstall", help="Remove the per-user launchers")
     use = sub.add_parser("use", help="Link an existing environment to this project")
@@ -58,6 +64,26 @@ def dispatch(argv):
     elif mode == "tui":
         from tui import Terminal
         Terminal().main()
+    elif mode == "upgrade":
+        import runtime_upgrade
+        if args.default and not args.apply:
+            parser.error("--default requires --apply")
+        def progress(line):
+            print(line, file=sys.stderr, end="", flush=True)
+        if args.apply:
+            from workspace import Workspace
+            result = runtime_upgrade.upgrade(Workspace(), progress, args.default)
+        elif args.check:
+            result = runtime_upgrade.verify(progress)
+        else:
+            result = runtime_upgrade.plan()
+        if args.json:
+            emit_json(result)
+        else:
+            for key, value in result.items():
+                print(f"{key:14} {value}")
+            if not args.check and not args.apply:
+                print("Preview only. Run py-cuff upgrade --apply to install and verify.")
     elif mode == "clean":
         from cleanup import preview
         from research import reuse_options

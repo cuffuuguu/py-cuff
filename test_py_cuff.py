@@ -14,6 +14,7 @@ import inventory
 import operations
 import records
 import research
+import runtime_upgrade
 import diagnostics
 import install
 import project_context
@@ -260,6 +261,38 @@ class Tests(unittest.TestCase):
 
     def test_ui(self):
         self.assertEqual(translate("共用超集合"), "Shared environment")
+
+    def test_gpu_preview_does_not_install(self):
+        app = App.__new__(App)
+        app.ws = self.ws
+        data = dict(action="runtime-install", default=True)
+        with patch.object(runtime_upgrade, "provision") as install:
+            plan = app.launch(data, True)
+            self.assertEqual(plan["cmd"], "py-cuff upgrade --apply --default")
+            self.assertNotIn(plan["toolkit"], plan["executable"])
+            self.assertIn("#sha256=", plan["wheel"])
+            with self.assertRaises(ValueError):
+                app.launch(dict(data, cmd="py-cuff upgrade --apply"), False)
+            install.assert_not_called()
+
+    def test_failure_preserves_existing_default(self):
+        self.ws.options.update(shared=self.e["id"], profiles=[{"path":str(self.p), "id":self.e["id"]}])
+        with patch.object(runtime_upgrade, "provision"), patch.object(
+                runtime_upgrade, "verify", side_effect=ValueError("GPU unavailable")):
+            with self.assertRaises(ValueError):
+                runtime_upgrade.upgrade(self.ws, print, True)
+        self.assertEqual(self.ws.options["shared"], self.e["id"])
+        self.assertEqual(self.ws.options["profiles"][0]["id"], self.e["id"])
+        self.assertNotIn("aiRuntime", self.ws.options)
+
+    def test_cuda_backend_with_no_uv_flag_support(self):
+        (self.a / "Lib/site-packages/torch-2.16.0+cu135.dist-info").mkdir()
+        base = dict(version="3.15.3", exe=sys.executable, kind="system", issue="")
+        with patch.object(shared_env, "tool_path", return_value="uv.exe"):
+            plan = shared_env.plan(self.ws, base, dict(backend="cu135"))
+        self.assertNotIn("--torch-backend cu135", plan["cmd"])
+        self.assertEqual(plan["backend"], "cu135")
+        self.assertIn(runtime_upgrade.WHEEL, plan["specs"])
 
     def test_cli_project_context(self):
         sub = self.p / "src"

@@ -19,6 +19,21 @@ The installer adds `%LOCALAPPDATA%\Programs\py-cuff\bin` to your user PATH. The 
 
 Start with `py-cuff gui`. The local web app scans fixed drives on first launch, starting with E: if present. Use **Scan** to search a particular folder. If you prefer a terminal, run `py-cuff tui` and press **9** to scan. Switch languages in the top right of the GUI or press **L** in the terminal menu.
 
+## Installing GPU PyTorch
+
+On Windows x64, run `py-cuff upgrade` to see versions and destinations without installing anything. To install the release and use it for new projects, run both commands below.
+
+```powershell
+py-cuff upgrade --apply --default
+py-cuff upgrade --check
+```
+
+This release pins Python 3.15.3, PyTorch 2.16.0+cu135 and CUDA Toolkit 13.5.1 in [runtime_upgrade.py](runtime_upgrade.py). Running the same release later uses the same versions. You'll need uv, a working NVIDIA driver and at least 12 GiB of free space. The download is several GB. Files go under `%LOCALAPPDATA%\py-cuff`. The same actions are available under **CUDA** in the GUI or **U** in the TUI.
+
+PyTorch requires the 13.5.0 CUDA runtime. The 13.5.1 compiler toolkit lives in a separate directory. The check runs matrix multiplication, backpropagation and convolution on the GPU. It also checks package dependencies, CUDA headers and the nvcc version. Building custom CUDA extensions requires a compatible C++ compiler.
+
+Omit `--default` to install alongside other environments without changing the default for new projects. Existing links, system Python, CUDA_PATH and the display driver stay in place. Use `py-cuff run` to get the runtime's search paths.
+
 ## Can I get rid of a second copy of PyTorch?
 
 First check whether the two projects can run in the same environment. Two installations can both report PyTorch 2.8.0 even if one is a CPU build and the other uses CUDA.

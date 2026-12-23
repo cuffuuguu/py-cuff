@@ -19,6 +19,21 @@ PS D:\work\caption> py-cuff run -m pytest
 
 第一次用，執行 `py-cuff gui`。它會在本機瀏覽器開啟管理頁面，掃描固定磁碟，先找 E 槽。只想查某個目錄，在「掃描環境」指定路徑。文字介面則用 `py-cuff tui`，按 **9** 掃描。圖形介面右上角和文字介面的 **L** 都能切換語言。
 
+## 安裝 GPU 版 PyTorch
+
+在 Windows x64 上，先跑 `py-cuff upgrade` 核對版本和位置。只要看計畫就停在這一步。確認後執行下列指令。
+
+```powershell
+py-cuff upgrade --apply --default
+py-cuff upgrade --check
+```
+
+這一版固定使用 Python 3.15.3、PyTorch 2.16.0+cu135 和 CUDA Toolkit 13.5.1。版本固定在 [runtime_upgrade.py](runtime_upgrade.py)，日後重新執行仍會使用同一組。需要可用的 NVIDIA 驅動、uv 和至少 12 GiB 可用空間。程式會下載數 GB，安裝在 `%LOCALAPPDATA%\py-cuff`。也能從「CUDA 管理」或文字選單 **U** 操作。
+
+PyTorch 要求的 CUDA 執行階段是 13.5.0，所以編譯用的 Toolkit 13.5.1 另放在獨立目錄。檢查會在 GPU 上做矩陣乘法、反向傳播與卷積，另外檢查套件相依性、標頭檔和 nvcc 版本。自行編譯 CUDA 擴充還需要相容的 C++ 編譯器。
+
+省略 `--default` 就只做並存安裝。加上它會讓新專案優先使用這份環境，舊專案的連結不變。系統 Python、CUDA_PATH 和顯示卡驅動都不會被覆寫。用 `py-cuff run` 執行時才會套用這份環境的搜尋路徑。
+
 ## 我有兩份 PyTorch，可以刪掉一份嗎？
 
 先看這兩個專案能不能用同一個環境。即使都顯示 PyTorch 2.8.0，其中一份也可能是 CPU 版，另一份是 CUDA 版。

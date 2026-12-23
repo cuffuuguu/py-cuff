@@ -15,7 +15,9 @@ PROGRAMS = Path(os.environ.get("ProgramFiles", "C:/Program Files"))
 
 
 def toolkits():
+    from runtime_upgrade import KIT
     roots = children(PROGRAMS / "NVIDIA GPU Computing Toolkit/CUDA")
+    roots.append(KIT)
     roots += [Path(v) for k, v in os.environ.items() if k.startswith("CUDA_PATH") or k == "CUDA_HOME"]
     roots += [Path(p).parent for p in os.get_exec_path() if os.path.isfile(Path(p) / "nvcc.exe")]
     active = shutil.which("nvcc.exe")
@@ -23,7 +25,8 @@ def toolkits():
     for p in roots:
         nvcc = p / "bin/nvcc.exe"
         if p.is_absolute() and os.path.isdir(p):
-            seen[key(p)] = dict(name=p.name, path=str(p), compiler=nvcc.is_file(),
+            seen[key(p)] = dict(name=("CUDA " + KIT.parents[1].name + " · py-cuff") if p == KIT else p.name,
+                                path=str(p), compiler=nvcc.is_file(),
                                 active=bool(active and key(nvcc) == key(active)),
                                 default=key(p) == key(os.environ.get("CUDA_PATH") or "."))
     return list(seen.values())
@@ -64,12 +67,21 @@ def report(envs):
 
 
 def session_env(env, toolkit):
+    from runtime_upgrade import ENV, KIT
     variables = os.environ.copy()
     folders = []
+    if env and Path(env["path"]) == ENV:
+        # Keep the DLLs pinned by torch ahead of any standalone Toolkit libraries.
+        folders.append(str(ENV / "Lib/site-packages/nvidia/cu13/bin/x86_64"))
+        if not toolkit and (KIT / "bin/nvcc.exe").is_file():
+            toolkit = str(KIT)
     if toolkit:
-        kit = next(k for k in toolkits() if k["path"] == toolkit and k["compiler"])
+        kit = next((k for k in toolkits() if k["path"] == toolkit and k["compiler"]), None)
+        if not kit:
+            raise ValueError("請選擇有效的 Toolkit。")
         variables.update(CUDA_PATH=kit["path"], CUDA_HOME=kit["path"])
         folders.append(str(Path(kit["path"]) / "bin"))
+        folders.append(str(Path(kit["path"]) / "bin/x86_64"))
         folders.append(str(Path(kit["path"]) / "libnvvp"))
     if env:
         if env["issue"]:

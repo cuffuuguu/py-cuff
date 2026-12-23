@@ -298,6 +298,19 @@ class Terminal:
                                  version=input("Python [3.12] ") or "3.12" if kind=="conda" else "")
         elif key == "r":
             self.ws.refresh()
+        elif key == "u":
+            from runtime_upgrade import plan, verify, upgrade
+            for name, value in plan().items():
+                print(name, value)
+            mode = input(self.t("[V] 驗證 GPU 環境   [I] 並存安裝 GPU 環境  Enter 返回 ",
+                                "[V] Verify GPU   [I] Install side by side   Enter to return ")).lower()
+            if mode == "v":
+                verify(sys.stdout.write)
+            elif mode == "i":
+                default = self.confirm("作為新專案預設環境", "Use as default for new projects")
+                if self.confirm("將下載數 GB，確認安裝", "Download several GB and install"):
+                    upgrade(self.ws, sys.stdout.write, default)
+            self.wait()
         elif key == "d":
             for item in self.api("retirePreview", {}):
                 print(self.ws.environment(item["id"])["path"], self.t(item["reason"] or "可進一步檢查"), item.get("target", ""))
@@ -312,7 +325,8 @@ class Terminal:
             self.title("專案與環境")
             print(len(self.ws.data["envs"]), self.t("個環境"), " · ", len(self.ws.data["configs"]), self.t("設定檔"))
             labels = ["專案與環境","設定檔","路徑管理","CUDA 管理","重複套件","環境快照","共用超集合","已連結專案","掃描環境","建立環境","操作紀錄","清理預演"]
-            for k,label in zip("123456789CJD", labels):
+            labels.append("升級與驗證")
+            for k,label in zip("123456789CJDU", labels):
                 print(f" [{k}]  {self.t(label)}")
             print(self.t("\n [R] 重新整理    [L] English    [Q] 離開", "\n [R] Refresh    [L] 繁體中文    [Q] Quit"))
             key = input(" › ").strip().lower()

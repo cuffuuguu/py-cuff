@@ -16,6 +16,7 @@ import cleanup
 import compatibility
 import research
 import storage
+import runtime_upgrade
 from language import ENGLISH, translate
 
 from discovery import CACHE, ROOT, load, save
@@ -35,15 +36,27 @@ class App:
         self.last_seen = time.monotonic()
 
     def launch(self, data, preview):
-        env = self.ws.environment(data["id"])
         action = data["action"]
-        if action == "shared":
+        runtime = action in ("runtime-install", "runtime-check")
+        if not runtime:
+            env = self.ws.environment(data["id"])
+        if runtime:
+            make_default = action == "runtime-install" and data.get("default") is True
+            cmd = "py-cuff upgrade " + ("--check" if action == "runtime-check" else "--apply")
+            if make_default:
+                cmd += " --default"
+            if preview:
+                return dict(**runtime_upgrade.plan(), cmd=cmd)
+            label = "驗證 GPU 環境" if action == "runtime-check" else "並存安裝 GPU 環境"
+            path = str(runtime_upgrade.ENV)
+        elif action == "shared":
             plan = shared_env.plan(self.ws, env, data)
             if preview:
                 return plan
             cmd = plan["cmd"]
             if data.get("specs") != plan["specs"]:
                 raise ValueError("套件清單已變更，請重新預覽。")
+            label, path = "建立超集合", plan["target"]
         else:
             argv = build(env, data, self.ws.options["tools"])
             # Reuse the local cache on future uv installs into this volume.
@@ -53,6 +66,7 @@ class App:
                     and action in ("sync","add","drop","install","upgrade")):
                 argv.extend(["--cache-dir", str(CACHE / "uv-cache"), "--link-mode", "hardlink"])
             cmd = subprocess.list2cmdline(argv)
+            label, path = LABELS[action], data["target"] if action == "create" else env["path"]
         if preview:
             return dict(cmd=cmd)
         if data.get("cmd") != cmd:
@@ -60,8 +74,7 @@ class App:
         with self.lock:
             if self.jobs and self.jobs[0]["state"] == "running":
                 raise ValueError("請等待目前的操作完成。")
-            job = dict(id=secrets.token_hex(6), name="建立超集合" if action == "shared" else LABELS[action],
-                       path=plan["target"] if action == "shared" else data["target"] if action == "create" else env["path"],
+            job = dict(id=secrets.token_hex(6), name=label, path=path,
                        cmd=cmd, state="running", log="", time=int(time.time()))
             self.jobs = [job] + self.jobs[:29]
 
@@ -69,6 +82,13 @@ class App:
             def output(line):
                 job["log"] = (job["log"] + line)[-32000:]
             try:
+                if runtime:
+                    if action == "runtime-check":
+                        runtime_upgrade.verify(output)
+                    else:
+                        runtime_upgrade.upgrade(self.ws, output, make_default)
+                    job["state"] = "done"
+                    return
                 if action == "shared":
                     shared_env.build_shared(self.ws, env, job, plan, output)
                     job["state"] = "done"
@@ -168,7 +188,7 @@ class App:
                                       data.get("toolkit", ""), data.get("reviewed") is True)
                 return ws.snapshot()
         if name == "gpu":
-            return gpu.report(ws.data["envs"])
+            return dict(**gpu.report(ws.data["envs"]), release=runtime_upgrade.plan())
         if name == "doctor":
             from diagnostics import report
             return report()
