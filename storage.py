@@ -10,13 +10,25 @@ from pathlib import Path
 from inventory import norm, packages, ROAM
 
 
+def _root(env, source):
+    if source == "user":
+        tag = "".join(env["version"].split(".")[:2])
+        return ROAM / ("Python/Python" + tag)
+    return Path(env["path"])
+
+
 def duplicates(envs):
-    groups = {}
+    groups, seen = {}, set()
     for env in envs:
         for item in packages(env):
             if not item["version"]:
                 continue
             k = norm(item["name"]), item["version"]
+            # The same per-user site may be visible to several interpreters.
+            location = (k, _root(env, item["source"]))
+            if location in seen:
+                continue
+            seen.add(location)
             group = groups.setdefault(k, dict(name=item["name"], version=k[1], copies=[]))
             group["copies"].append(dict(id=env["id"], source=item["source"]))
     return sorted((g for g in groups.values() if len(g["copies"]) > 1),
@@ -24,7 +36,7 @@ def duplicates(envs):
 
 
 def manifests(env, item):
-    root = Path(env["path"])
+    root = _root(env, item["source"])
     name, version = norm(item["name"]), item["version"]
     if item["source"] == "conda":
         for p in (root / "conda-meta").glob("*.json"):
@@ -32,8 +44,6 @@ def manifests(env, item):
             if len(parts) == 3 and norm(parts[0]) == name and parts[1] == version:
                 return root, json.loads(p.read_text(encoding="utf-8")).get("files", [])
     else:
-        if item["source"] == "user":
-            root = ROAM / ("Python/Python" + "".join(env["version"].split(".")[:2]))
         site = root / "Lib/site-packages" if item["source"] != "user" else root / "site-packages"
         for p in site.glob("*.dist-info"):
             n, _, v = p.stem.partition("-")
@@ -65,11 +75,13 @@ def audit(envs, name, version, verify=False, stop=lambda:False, progress=lambda 
     """Read manifests once, collapse aliases by file ID, hash only plausible pairs."""
     rows, seen, candidates = [], set(), defaultdict(dict)
     shared = verified = examined = 0
+    locations = set()
     for env in envs:
         item = next((p for p in packages(env) if norm(p["name"]) == norm(name)
                      and p["version"] == version), None)
-        if not item:
+        if not item or _root(env, item["source"]) in locations:
             continue
+        locations.add(_root(env, item["source"]))
         row = dict(id=env["id"], size=0, linked=0, files=0, skipped=0)
         rows.append(row)
         try:
@@ -78,12 +90,11 @@ def audit(envs, name, version, verify=False, stop=lambda:False, progress=lambda 
                 row["skipped"] += len(files)
                 continue
             parents = {}
-            for filename in set(files):
+            for rel in set(map(Path, files)):
                 if stop():
                     raise InterruptedError("已停止")
                 try:
-                    rel = Path(filename)
-                    if rel.anchor or ".." in rel.parts or ":" in filename:
+                    if rel.anchor or ".." in rel.parts or ":" in str(rel):
                         row["skipped"] += 1
                         continue
                     p = base / rel

@@ -27,6 +27,8 @@ def dispatch(argv):
         cmd = sub.add_parser(mode, help=help_text)
         cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         cmd.add_argument("--project", default=argparse.SUPPRESS)
+    clean = sub.add_parser("clean", help="Preview old venvs and possible replacements. Never removes files.")
+    clean.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     sub.add_parser("tui", help="Open the terminal menu")
     sub.add_parser("uninstall", help="Remove the per-user launchers")
     use = sub.add_parser("use", help="Link an existing environment to this project")
@@ -56,6 +58,32 @@ def dispatch(argv):
     elif mode == "tui":
         from tui import Terminal
         Terminal().main()
+    elif mode == "clean":
+        from cleanup import preview
+        from research import reuse_options
+        from workspace import Workspace
+        ws = Workspace()
+        rows = []
+        for row in preview(ws):
+            e = ws.environment(row["id"])
+            rec = dict(id=e["id"], path=e["path"], project=e["project"], reason=t(row["reason"]),
+                       target=row.get("target"), candidates=[])
+            if not rec["target"] and not any(Path(p["path"]) == Path(e["project"])
+                                             for p in ws.options.get("profiles", [])):
+                rec["candidates"] = [ws.environment(r["id"])["path"] for r in reuse_options(ws, e["id"])]
+            rows.append(rec)
+        if args.json:
+            emit_json(rows)
+        else:
+            print(t("只檢查資格，不變更任何檔案。清理前還會重新驗證。"))
+            for row in rows:
+                print("\n" + row["path"])
+                print("  " + (row["reason"] or t("可進一步檢查")))
+                if row["target"]:
+                    print("  " + t("保留的環境"), row["target"])
+                for path in row["candidates"]:
+                    print("  " + t("可沿用候選"), path)
+            print("\n" + t("可進一步檢查"), sum(not r["reason"] for r in rows), "/", len(rows))
     elif mode == "list":
         from workspace import Workspace
         rows = Workspace().data["envs"]

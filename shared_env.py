@@ -130,27 +130,14 @@ def build_shared(ws, env, job, plan, output):
         backend = plan.get("backend")
         if backend and backend != "auto" and info["backend"] != backend:
             raise ValueError("PyTorch 後端不符，保留舊連結。")
-        old = ws.options.get("shared")
-        profiles = ws.options.get("profiles", [])
-        updated = []
-        for p in profiles:
-            if old and p["id"] == old and (plan.get("selected") is None or old in plan["selected"]):
-                try:
-                    prev = next((e for e in ws.data["envs"] if e["id"] == old), None)
-                    if not prev or transition(runtime(prev), info):
-                        raise ValueError("Python 或 PyTorch 後端改變，請手動確認。")
-                    check(p["path"], fresh)
-                    before_link(ws, Path(p["path"]), "更新超集合前")
-                    p = dict(p, id=fresh["id"])
-                except ValueError as exc:
-                    output(p["path"] + " 保留原環境：" + str(exc) + "\n")
-            updated.append(p)
-        ws.options["profiles"] = updated
+        # This is the default for new projects. Existing experiments stay pinned
+        # until the user explicitly switches their individual project link.
+        ws.options.update(discovery.load("options.json", {}))
+        snapshot(fresh, target, "", "共用超集合")
         ws.options["shared"] = fresh["id"]
         ws.options["sharedSettings"] = dict(backend=backend, local=plan.get("local", False),
                                             selected=plan.get("selected"), python=env["id"])
         save("options.json", ws.options)
-        snapshot(fresh, target, "", "共用超集合")
         ws.revision += 1
     output("\n共用環境已就緒。")
 

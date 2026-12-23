@@ -35,7 +35,7 @@ const parent=p=>p.slice(0,p.lastIndexOf('\\'))||p, base=p=>p.split('\\').pop();
 const fmt=t=>new Date(t*1000).toLocaleString('zh-TW',{hour12:false,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':(n/1024).toFixed(1)+' KiB';
 const drawer=$('#drawer'),modal=$('#modal');
-let union,records=[],activeRecord,sharedPython,rules='',doctor;
+let retirement,union,records=[],activeRecord,sharedPython,rules='',doctor;
 let S,page='home',filter='all',q='',selected,pkgs=[],groups=[],jobs=[],gpu,pending,lastJob,scanActive=false,timer;
 const env=id=>S.envs.find(e=>e.id===id);
 const hit=(...a)=>a.join(' ').toLowerCase().includes(q.toLowerCase().trim());
@@ -187,7 +187,7 @@ function details(id){
  ${profiles.map(p=>pathRow('已連結專案',p.path)).join('')}
  <h3>設定檔 · ${e.files.length}</h3>${e.files.map(p=>fileRow({name:base(p),path:p})).join('')||blank('此目錄沒有辨識到設定檔。')}
  ${e.uvProject?'<h3>uv 專案</h3><div class="bar">'+btn('sync','依鎖定檔同步','reload')+btn('add','加入依賴','plus')+btn('drop','移除依賴','trash')+'</div>':''}
- <h3>環境工具</h3><div class="bar">${btn('check','檢查相依性','check')+btn('export','匯出依賴','down')+btn('snapshot','儲存快照','history')+btn('compare','比較環境','layers',id)+(e.kind==='venv'?btn('reuse','尋找可沿用環境','route',id):'')+(e.kind==='venv'&&S.shared&&e.id!==S.shared?btn('retire','清理舊環境','trash'):'')}</div>`);
+ <h3>環境工具</h3><div class="bar">${btn('check','檢查相依性','check')+btn('export','匯出依賴','down')+btn('snapshot','儲存快照','history')+btn('compare','比較環境','layers',id)+(e.kind==='venv'?btn('reuse','尋找可沿用環境','route',id):'')+(e.kind==='venv'&&e.id!==S.shared?btn('retire','清理舊環境','trash'):'')}</div>`);
 }
 async function showPkgs(id){
  selected=env(id);pkgs=await api('packages',{id});
@@ -256,7 +256,8 @@ async function action(a,v,el){
   sources=ids.length===S.envs.length?null:ids;modal.close();return go('shared',true);
  }
  case 'cleanPreview':return cleanPreview();
- case 'reviewRetire':selected=env(v);return retireView();
+ case 'reviewRetire':selected=env(v);return action('retire',v);
+ case 'inspectCopy':modal.close();return details(v);
  case 'verify':{
   const g=groups[Number(v)];
   lastAudit=await api('verify',{name:g.name,version:g.version});
@@ -273,9 +274,9 @@ async function action(a,v,el){
  case 'retire':{
   const row=(await api('retirePreview')).find(r=>r.id===selected.id);
   if(!row||row.reason)throw Error(row?.reason||'環境已失效');
-  return retireView();
+  return retireView(row);
  }
- case 'retireNow':S=await api('retire',{id:selected.id,confirmation:$('#confirmPath').value,tested:$('#tested').checked});modal.close();drawer.close();return go('home');
+ case 'retireNow':S=await api('retire',{id:retirement.id,token:retirement.token,confirmation:$('#confirmPath').value,tested:$('#tested').checked});modal.close();drawer.close();return go('home');
  case 'page':return go(v);
  case 'stat':
   if(v==='versions'){filter='system';chrome();render();return}
@@ -408,7 +409,7 @@ async function planShared(){
  const p=await api('preview',data);
  pending={...data,tag:p.tag,cmd:p.cmd,specs:p.specs};
  openDlg(modal,'確認建立共用超集合',`<div class="pills"><span>${p.count} 個套件</span><span>${esc(p.backend||"uv")} · hardlink</span></div>${dim(p.target)}<p>確認後由 uv 向套件來源查詢名稱並下載套件，可能佔用大量磁碟空間。請先核對私人套件名稱及來源。</p>
- <p class="note">新環境通過檢查後才更新既有共用連結。獨立專案需另按「切換至超集合」。不會刪除原環境。</p>
+ <p class="note">新版只供新專案預設使用。既有專案需另按「切換至超集合」，原環境會保留。</p>
  <details><summary>專案版本限制 · ${p.constraints.length}</summary><pre>${esc(p.constraints.join('\n')||'無')}</pre></details>
  <details ${p.issues.length?'open':''}><summary>需保留個別設定 · ${p.issues.length}</summary>${p.issues.map(x=>`<p class="wrap">${esc(x.path)}　${esc(x.reasons.join('、'))}</p>`).join('')}</details>
  <details><summary>核對套件清單</summary><pre>${esc(p.specs)}</pre></details>
@@ -419,16 +420,18 @@ function historyPage(){
 }
 async function recordView(key){
  const r=await api('record',{key});activeRecord=r;
- openDlg(drawer,r.name+' · '+r.reason,pathRow('專案',r.path)+pathRow('原始 Python '+r.version,r.exe)+(r.toolkit?pathRow('CUDA Toolkit',r.toolkit):'')+
+ openDlg(drawer,r.name+' · '+r.reason,pathRow('專案',r.path)+pathRow('原始 Python '+r.version,r.exe)+(r.replacement?pathRow('保留的環境',r.replacement):'')+(r.toolkit?pathRow('CUDA Toolkit',r.toolkit):'')+
  '<p class="note">切回只還原專案連結，套件內容須以原環境現況為準。環境已移除時只可下載清單。</p>'+
  '<div class="bar">'+btn('saveRecord','下載 JSON','down')+btn('compareRecord','比較環境','layers',key)+(env(r.id)&&r.path!==env(r.id).path?btn('restore','切回原環境','history',key):'')+'</div>'+
  `<pre>${esc(r.packages.map(p=>p.name+'=='+p.version+'  ['+p.source+']').join('\n'))}</pre>`);
 }
-function retireView(){
- openDlg(modal,'移至資源回收筒',`<p class="wrap">${esc(selected.path)}</p>
- <p class="note">僅限已切換至超集合的專案。將移走整個虛擬環境，包含未列入套件清單的檔案。先備份並測試專案，確認其他程式未使用此環境。快照無法還原套件檔案。</p>
- <label><input type="checkbox" id="tested"> 我已在共用環境測試專案並備份資料</label>
- ${field('輸入上方完整路徑確認',input('confirmPath'))}`,ok('retireNow','移至資源回收筒'));
+function retireView(row){
+ retirement=row;
+ openDlg(modal,'移至資源回收筒',`<b>保留的環境</b><p class="wrap">${esc(row.target)}</p>
+ <h3>要回收的環境 · ${row.count} 個套件</h3>${pathRow('原環境路徑',selected.path)}
+ <p class="note">回收前會保存並核對原環境的版本清單。整個舊目錄都會移走，快照無法還原檔案。請先完成測試並關閉使用舊環境的程式。</p>
+ <label><input type="checkbox" id="tested"> 我已改用保留的環境完成測試並備份資料</label>
+ ${field('輸入要回收的環境完整路徑',input('confirmPath'))}`,ok('retireNow','移至資源回收筒'));
 }
 
 document.addEventListener('DOMContentLoaded',()=>start().catch(fail));

@@ -47,7 +47,7 @@ async function reuseView(id){
 }
 async function cleanPreview(){
  const report=await api('retirePreview');
- openDlg(modal,'清理預演','<p class="note">只檢查資格，不變更任何檔案。清理前還會重新驗證。</p>'+report.map(r=>`<div class="line"><div class="grow"><b>${esc(env(r.id).name)}</b>${dim(env(r.id).path)}<div class="wrap">${esc(r.reason||'可進一步檢查')}</div></div>${!r.reason?btn('reviewRetire','檢視','arrow',r.id):''}</div>`).join(''));
+ openDlg(modal,'清理預演','<p class="note">只檢查資格，不變更任何檔案。清理前還會重新驗證。</p>'+report.map(r=>`<div class="line"><div class="grow"><b>${esc(env(r.id).name)}</b>${dim(env(r.id).path)}<div class="wrap">${esc(r.reason||'可進一步檢查')}</div>${r.target?dim('→ '+r.target):''}</div>${!r.reason?btn('reviewRetire','檢視','arrow',r.id):''}</div>`).join(''));
 }
 function duplicatePage(){
  const rows=groups.filter(g=>(filter!=='ai'||g.ai)&&hit(g.name,g.version,...g.copies.map(c=>env(c.id)?.name))).sort((a,b)=>Number(b.ai)-Number(a.ai));
@@ -59,7 +59,7 @@ function auditView(g,report,index){
  const verified=report.verified!==null;
  openDlg(modal,g.name+' '+g.version,
  `<div class="facts report"><b>${size(report.logical)}<small>清單大小</small></b><b>${size(report.shared)}<small>已共用</small></b><b>${verified?size(report.verified):'—'}<small>已驗證重複</small></b></div>`+
- report.rows.map(x=>`<div class="line"><div class="grow"><b>${esc(env(x.id)?.name)}　Python ${esc(env(x.id)?.version)}</b>${dim(env(x.id)?.path)}<p>${size(x.size)}　含硬連結 ${size(x.linked)}　略過 ${x.skipped} 項</p></div></div>`).join('')+
+ report.rows.map(x=>`<div class="line"><div class="grow"><b>${esc(env(x.id)?.name)}　Python ${esc(env(x.id)?.version)}</b>${dim(env(x.id)?.path)}<p>${size(x.size)}　含硬連結 ${size(x.linked)}　略過 ${x.skipped} 項</p></div>${env(x.id)?btn('inspectCopy','檢視環境','arrow',x.id):''}</div>`).join('')+
  '<p class="note">已共用只統計清單間相同檔案識別碼。驗證只讀取相對位置及大小相同的獨立檔案，使用 SHA-256 比對內容。數字為邏輯大小，不等於可釋放空間。</p>',
  btn('close','關閉')+(verified?'':btn('verify','驗證內容','check',index,'primary')));
 }

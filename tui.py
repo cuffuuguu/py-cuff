@@ -180,9 +180,14 @@ class Terminal:
                     else:
                         self.api("profile", profile)
             elif k == "9":
-                print(self.t("將整個舊環境移至資源回收筒。快照不含檔案。", "Move the whole venv to Recycle Bin. Snapshots contain no files."))
-                if self.confirm("我已在共用環境測試專案並備份資料", "Backed up and tested in shared environment"):
-                    self.api("retire", dict(**data, tested=True, confirmation=input(self.t("輸入上方完整路徑確認 "))))
+                row = next((r for r in self.api("retirePreview", {}) if r["id"] == e["id"]), None)
+                if not row or row["reason"]:
+                    raise ValueError(row["reason"] if row else "只支援已轉移的專案 .venv 或 venv。")
+                print(self.t("保留的環境"), row["target"])
+                print(self.t("要回收的環境"), e["path"])
+                print(self.t("回收前會保存並核對原環境的版本清單。整個舊目錄都會移走，快照無法還原檔案。請先完成測試並關閉使用舊環境的程式。"))
+                if self.confirm("我已改用保留的環境完成測試並備份資料", "Backed up and tested with the replacement"):
+                    self.api("retire", dict(**data, token=row["token"], tested=True, confirmation=input(self.t("輸入要回收的環境完整路徑 "))))
                     return
             elif k == "f":
                 self.api("folder", {"path":e["path"]})
@@ -295,7 +300,7 @@ class Terminal:
             self.ws.refresh()
         elif key == "d":
             for item in self.api("retirePreview", {}):
-                print(self.ws.environment(item["id"])["path"], self.t(item["reason"] or "可進一步檢查"))
+                print(self.ws.environment(item["id"])["path"], self.t(item["reason"] or "可進一步檢查"), item.get("target", ""))
             self.wait()
         elif key == "j":
             for job in self.app.jobs:

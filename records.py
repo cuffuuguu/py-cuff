@@ -4,17 +4,29 @@ import secrets
 import time
 
 from discovery import save, load
-from inventory import packages
+from inventory import describe, packages
 from research import runtime
 
 
-def snapshot(env, folder, toolkit, reason):
+def snapshot(env, folder, toolkit, reason, replacement=None):
     entry = dict(key=secrets.token_hex(12), name=env["name"], id=env["id"], exe=env["exe"],
                  version=env["version"], path=str(folder), toolkit=toolkit,
                  reason=reason, time=int(time.time()))
     rows = packages(env)
     entry["runtime"] = runtime(env, rows)
-    save("record-" + entry["key"] + ".json", dict(**entry, packages=rows))
+    entry["environment"] = env["path"]
+    entry["kind"] = env["kind"]
+    if replacement:
+        entry["replacement"] = replacement
+    cfg = Path(env["path"]) / "pyvenv.cfg"
+    settings = {}
+    if cfg.is_file():
+        for line in cfg.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            name, _, value = line.partition("=")
+            if name.strip().lower() in {"home","version","version_info","include-system-site-packages",
+                                        "implementation","executable","uv","virtualenv"}:
+                settings[name.strip()] = value.strip()
+    save("record-" + entry["key"] + ".json", dict(**entry, packages=rows, venv=settings))
     index = load("records.json", [])
     index.insert(0, dict(**entry, count=len(rows)))
     save("records.json", index)
@@ -33,6 +45,20 @@ def before_link(ws, folder, reason, fallback=None):
         previous = next((e for e in ws.data["envs"] if e["id"] == old["id"]), None)
         if previous:
             return snapshot(previous, folder, old["toolkit"], reason)
+    # A fresh CLI install may never have scanned this project. Preserve local
+    # environments even when only the destination was in the index.
+    local = []
+    for name in (".venv","venv",".env","env"):
+        candidate = folder / name
+        if (candidate / "pyvenv.cfg").is_file():
+            found = describe(candidate.resolve())
+            if found:
+                ws.known.add(found["path"])
+                local.append(found)
+    if local:
+        for e in local:
+            entry = snapshot(e, folder, "", reason)
+        return entry
     previous = next((e for e in ws.data["envs"] if Path(e["project"]) == folder), fallback)
     if previous:
         return snapshot(previous, folder, "", reason)

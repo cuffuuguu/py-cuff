@@ -151,8 +151,11 @@ def resolve(folder=".", requested=None):
         raise ValueError(selected["issue"])
     check(root, selected)
     from records import before_link
-    before_link(ws, root, "變更連結前")
     current = ws.options.get("profiles", [])
+    existing = next((p for p in current if key(p["path"]) == key(root)), None)
+    if existing and existing["id"] == selected["id"]:
+        return selected, existing.get("toolkit", "")
+    before_link(ws, root, "變更連結前")
     ws.options["profiles"] = [dict(path=str(root), id=selected["id"], toolkit="")] + [
         p for p in current if key(p["path"]) != key(root)]
     ws.known.add(str(root))

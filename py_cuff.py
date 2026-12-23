@@ -146,8 +146,8 @@ class App:
         if name == "audit":
             return storage.audit(ws.data["envs"], data["name"], data["version"], data.get("verify") is True)
         if name == "retire":
-            with ws.lock:
-                if self.jobs and self.jobs[0]["state"] == "running":
+            with self.lock, ws.lock:
+                if (self.jobs and self.jobs[0]["state"] == "running") or self.audit.get("running"):
                     raise ValueError("仍有套件操作進行中。")
                 cleanup.retire(ws, ws.environment(data["id"]), data)
                 return ws.snapshot()
@@ -195,8 +195,8 @@ class App:
                         raise ValueError("請選擇有效的 Toolkit。")
                     profiles.insert(0, dict(path=str(folder), id=e["id"], toolkit=toolkit))
                     ws.known.add(str(folder))
-                    ws.refresh()
                 records.before_link(ws, folder, "變更連結前" if name == "profile" else "解除連結前")
+                ws.refresh()
                 ws.options["profiles"] = profiles
                 save("options.json", ws.options)
                 return ws.snapshot()

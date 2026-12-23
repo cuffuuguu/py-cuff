@@ -36,6 +36,7 @@ class Tests(unittest.TestCase):
         self.a = self.make(self.p / ".venv")
         self.b = self.make(self.root / "second" / "env")
         self.ws = workspace.Workspace.__new__(workspace.Workspace)
+        self.ws.known = {str(self.a), str(self.b)}
         self.ws.options = {"tools": {}, "pins":[]}
         self.ws.data = workspace.collect([self.a, self.b])
         self.ws.environment = lambda ident: next(e for e in self.ws.data["envs"] if e["id"] == ident)
@@ -90,6 +91,101 @@ class Tests(unittest.TestCase):
         rows = storage.measure(envs, "sample-pkg", "1.0")
         self.assertEqual([r["size"] for r in rows], [4, 4])
         self.assertEqual(rows[0]["skipped"], 1)
+
+    def test_one_user_site_visible_to_two_interpreters(self):
+        envs = self.ws.data["envs"]
+        item = dict(name="sample", version="1.0", source="user")
+        with patch.object(storage, "packages", return_value=[item]):
+            self.assertEqual(storage.duplicates(envs), [])
+            self.assertEqual(len(storage.measure(envs, "sample", "1.0")), 1)
+
+    def test_reuse_without_global_build_snapshots_before_recycle(self):
+        from types import SimpleNamespace
+        replacement = inventory.describe(self.b)
+        with patch.object(workspace, "candidates", return_value=[]):
+            target, _ = project_context.resolve(self.p, str(self.b))
+            self.assertEqual(target["id"], replacement["id"])
+            ws = workspace.Workspace()
+            self.assertNotIn("shared", ws.options)
+            before = records.record(discovery.load("records.json", [])[0]["key"])
+            self.assertEqual(before["environment"], str(self.a))
+            self.assertEqual(before["venv"]["version"], "3.10.8")
+            self.assertEqual(before["runtime"]["python"], "3.10.8")
+            row = next(r for r in cleanup.preview(ws) if r["id"] == self.e["id"])
+            self.assertEqual(row["target"], str(self.b))
+            args = dict(token=row["token"], tested=True, confirmation=str(self.a))
+
+            def simulate_recycle(path):
+                # Only move a test fixture, and require a readable snapshot first.
+                saved = records.record(discovery.load("records.json", [])[0]["key"])
+                self.assertEqual(saved["replacement"], str(self.b))
+                self.assertEqual(saved["packages"][0]["version"], "1.0")
+                self.assertEqual(Path(path), self.a)
+                self.a.rename(self.root / "mock-bin")
+
+            with patch.dict(sys.modules, {"send2trash":SimpleNamespace(send2trash=simulate_recycle)}):
+                cleanup.retire(ws, self.e, args)
+            self.assertFalse(self.a.exists())
+            self.assertTrue(self.b.exists())
+            self.assertEqual(project_context.resolve(self.p)[0]["id"], target["id"])
+
+    def test_cleanup_rejects_changed_target_and_unreadable_snapshot(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        recycle = Mock()
+        self.ws.options["profiles"] = [dict(path=str(self.p), id=inventory.environment_id(self.b), toolkit="")]
+        args = dict(tested=True, confirmation=str(self.a), token=cleanup._plan(self.ws, self.e)["token"])
+        with patch.dict(sys.modules, {"send2trash":SimpleNamespace(send2trash=recycle)}):
+            with patch.object(cleanup, "record", return_value=None), self.assertRaises(ValueError):
+                cleanup.retire(self.ws, self.e, args)
+            (self.b / "Lib/site-packages/extra-1.dist-info").mkdir()
+            with self.assertRaises(ValueError):
+                cleanup.retire(self.ws, self.e, args)
+            (self.b / "pyvenv.cfg").write_text("version = 3.12.0\n")
+            with self.assertRaises(ValueError):
+                cleanup.validate(self.ws, self.e)
+            recycle.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows venv layout")
+    def test_run_project_before_and_after_retiring_venv(self):
+        from types import SimpleNamespace
+        import launcher
+        import subprocess
+        import venv
+        project = self.root / "training"
+        old, keep = project / ".venv", self.root / "vision"
+        for folder in (old, keep):
+            venv.EnvBuilder(with_pip=False).create(folder)
+            site = folder / "Lib/site-packages"
+            (site / "model-1.0.dist-info").mkdir()
+            (site / "model.py").write_text("def infer(x): return 2 * x")
+        (project / "requirements.txt").write_text("model==1.0")
+        script = project / "train.py"
+        script.write_text("import model; assert model.infer(3) == 6")
+        subprocess.run([str(old / "Scripts/python.exe"), str(script)], check=True)
+        with patch.object(workspace, "candidates", return_value=[]):
+            project_context.resolve(project, str(keep))
+            app = App()
+            row = next(r for r in app.api("retirePreview", {}) if r["id"] == inventory.environment_id(old))
+            self.assertEqual(row["target"], str(keep))
+            def simulate(path):
+                self.assertEqual(Path(path), old)
+                old.rename(self.root / "test-recycle")
+            with patch.dict(sys.modules, {"send2trash": SimpleNamespace(send2trash=simulate)}):
+                app.api("retire", dict(id=row["id"], token=row["token"], confirmation=str(old), tested=True))
+            self.assertFalse(old.exists())
+            with self.assertRaises(SystemExit) as status:
+                launcher.main(["--project", str(project), "run", "train.py"])
+            self.assertEqual(status.exception.code, 0)
+            self.assertEqual(app.api("records", {})[0]["environment"], str(old))
+
+    def test_reusing_a_profile_keeps_cuda_choice(self):
+        selected = inventory.describe(self.b)
+        discovery.save("index.json", [str(self.b)])
+        discovery.save("options.json", dict(pins=[],tools={},profiles=[
+            dict(id=selected["id"], path=str(self.p), toolkit="previous-toolkit")]))
+        with patch.object(workspace, "candidates", return_value=[]):
+            self.assertEqual(project_context.resolve(self.p, str(self.b))[1], "previous-toolkit")
 
     def test_no_flags(self):
         for name in ["-r", "x & whoami", "../folder"]:
@@ -271,6 +367,13 @@ class Tests(unittest.TestCase):
                 shared_env.build_shared(self.ws, base, {}, plan, lambda line: None)
                 dist = inventory.packages(self.ws.environment(self.ws.options["shared"]))
                 self.assertIn(expected, [p["version"] for p in dist])
+                if expected == "2.0":
+                    old = self.ws.options["shared"]
+                    self.ws.options["profiles"] = [dict(path=str(self.p), id=old, toolkit="")]
+                    discovery.save("options.json", self.ws.options)
+                else:
+                    self.assertNotEqual(self.ws.options["shared"], old)
+                    self.assertEqual(self.ws.options["profiles"][0]["id"], old)
 
 
 if __name__ == "__main__":

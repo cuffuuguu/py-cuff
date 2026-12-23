@@ -193,7 +193,6 @@ Python 相關|Python tools
 切換至超集合|Use shared
 確認建立共用超集合|Build shared environment
 確認後由 uv 向套件來源查詢名稱並下載套件，可能佔用大量磁碟空間。請先核對私人套件名稱及來源。|uv will query package sources and download packages. Check private names and available disk space first.
-新環境通過檢查後才更新既有共用連結。獨立專案需另按「切換至超集合」。不會刪除原環境。|Existing shared links are updated after validation. Select Use shared for other projects. Old environments are preserved.
 專案版本限制|Project constraints
 無|None
 需保留個別設定|Keep separate
@@ -205,8 +204,6 @@ Python 相關|Python tools
 切回只還原專案連結，套件內容須以原環境現況為準。環境已移除時只可下載清單。|Restore changes only the link. If the old environment is gone, only its inventory remains.
 切回原環境|Restore link
 移至資源回收筒|Move to Recycle Bin
-僅限已切換至超集合的專案。將移走整個虛擬環境，包含未列入套件清單的檔案。先備份並測試專案，確認其他程式未使用此環境。快照無法還原套件檔案。|Only for migrated projects. This moves the entire venv including unlisted files. Back up and test first. Close programs using it. Snapshots cannot restore files.
-我已在共用環境測試專案並備份資料|I backed up and tested this project in the shared environment.
 輸入上方完整路徑確認|Type the complete path to confirm
 原始 Python 路徑已失效|Base Python missing
 找不到 python.exe|Missing python.exe
@@ -312,6 +309,8 @@ uv 快取與安裝位置|uv cache and environment
 清理預演|Cleanup preview
 只檢查資格，不變更任何檔案。清理前還會重新驗證。|Read-only eligibility check. py-cuff checks again before moving files.
 可進一步檢查|Ready for review
+可沿用候選|Possible replacement
+原環境仍在原處：|The original folder was not moved –
 檢視結果|Show results
 檢視|Review
 同版本可能有不同編譯內容。先量測，再選擇是否逐檔驗證。硬連結不計入重複候選。|Builds can differ within one version. Inspect a group, then verify file contents. Already linked files are excluded.
@@ -355,56 +354,17 @@ Windows 應用程式別名優先|Windows app alias has priority
 使用者與系統值不同|User and system values differ
 與優先 nvcc 不一致|Does not match the first nvcc
 依目前程序的絕對 PATH 目錄判斷。開啟新終端機後，結果可能不同。未執行搜尋到的程式。|Uses absolute PATH directories in this process. A new terminal may differ. No discovered commands were run.
-指令已變更，請重新預覽。|The command changed. Preview it again.
-套件清單已變更，請重新預覽。|The inventory changed. Preview it again.
-請等待目前的操作完成。|Wait for the current operation to finish.
-仍有套件操作進行中。|A package operation is running.
-找不到本機資料夾。|Local folder not found.
-請先儲存專案。|Save the project first.
-請指定已存在的專案資料夾。|Select an existing project folder.
-請選擇有效的 Toolkit。|Choose a valid toolkit.
-檔案已移動，請重新整理。|The file moved. Refresh to continue.
-掃描進行中。|A scan is already running.
-找不到指定目錄，請輸入完整路徑。|Enter an existing absolute directory path.
-每行請填 name==版本 或 -name。|Enter name==version or -name on each line.
-不在索引中的套件名稱：|Unknown package name –
-沒有可解析的套件。|No packages to resolve.
-請先在「路徑管理」設定 uv.exe。|Set the uv.exe location in Paths first.
-請使用可用的獨立 Python 或 Conda 解譯器。|Select an available standalone Python or Conda interpreter.
-此版本已經建立，請重新預覽。|Already built. Preview again.
-請先建立共用超集合。|Create the shared environment first.
-找不到專案或共用環境。|Project or shared environment missing.
-此專案需保留獨立環境：|Keep this project separate –
-目前|current
-未安裝|not installed
-找不到快照。|Snapshot unavailable.
-只支援已轉移的專案 .venv 或 venv。|Only migrated .venv or venv directories can be retired.
-共用環境失效。|Shared environment unavailable.
-仍有專案連結到這個環境。|Some projects are still linked.
-原專案尚未切換到共用環境。|Switch the project to the shared environment first.
-啟動時此環境仍在使用。|This environment was active at startup.
-環境根目錄另有檔案，請手動檢查。|Unexpected files in the environment. Review them manually.
-不支援連結目錄。|Linked directories are unsupported.
-含外部或可編輯套件，請保留原環境。|Keep this environment. It contains external or editable packages.
-共用環境缺少：|Missing from the shared environment –
-請先完成專案測試，再輸入完整環境路徑。|Test the project and type the full environment path.
-目前的 Python 缺少 Send2Trash，已中止清理。|Cleanup cancelled. Send2Trash is unavailable.
-請輸入尚不存在的完整資料夾路徑，上層目錄須已存在。|Enter a new folder path under an existing directory.
-請選擇可用的 Python。|Select an available Python.
-環境已失效，請重新掃描。|Environment unavailable. Scan again.
-請輸入有效的套件名稱。|Enter a valid package name.
-請輸入一個有效的套件名稱與版本。|Enter a valid package name and version.
-找不到這個套件，請更新清單。|Package missing. Refresh the inventory.
-請使用原本的套件管理器操作。|Use the original package manager.
-核心元件受保護。|Core components are protected.
-套件來源不適用於這個環境。|This package source is unavailable for this environment.
-請重新整理後再試。|Refresh and try again.
-找不到|Missing
-請在「路徑管理」指定位置。|Set the location in Paths.
-外部來源|External dependency
-無法解析 pyproject.toml|Cannot parse pyproject.toml
-更新套件前|Before update
-移除套件前|Before removal
-安裝套件前|Before installation
-同步 uv 專案|Sync uv project
-移至資源回收筒前|Before recycling
+新版只供新專案預設使用。既有專案需另按「切換至超集合」，原環境會保留。|The new default applies to new projects only. Switch existing projects individually. Their environments are kept.
+回收前會保存並核對原環境的版本清單。整個舊目錄都會移走，快照無法還原檔案。請先完成測試並關閉使用舊環境的程式。|The package inventory will be saved and checked first. The entire old folder will be moved. Snapshots cannot restore files. Test your project and close programs using the old environment.
+我已改用保留的環境完成測試並備份資料|I tested the project with the replacement and backed up my files.
+輸入要回收的環境完整路徑|Type the full path of the environment to retire
+保留的環境|Keep
+要回收的環境|Move to Recycle Bin
+原環境路徑|Old environment path
+無法確認完整的套件清單。|Cannot verify the package inventory.
+請先把這個專案連到另一個環境。|Link the project to a different environment first.
+替代環境失效，請重新整理。|The replacement is unavailable. Refresh the inventory.
+環境已變更或失效，請重新掃描。|An environment has changed or is unavailable. Scan again.
+替代環境的套件版本不同，保留舊環境。|The replacement has different package versions. Keep the old environment.
+清理條件已變更，請重新預演。|The preview is out of date. Review it again.
+快照驗證失敗，已取消清理。|Cannot verify the snapshot. Cleanup cancelled.
