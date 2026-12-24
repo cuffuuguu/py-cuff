@@ -6,7 +6,7 @@ from pathlib import Path
 from inventory import packages, norm, shared_source
 
 
-def deps(folder, python_version, installed_names=None):
+def deps(folder, python_version, installed_names=None, *, include_constraints=True):
     try:
         from packaging.requirements import Requirement
         from packaging.specifiers import SpecifierSet
@@ -57,7 +57,7 @@ def deps(folder, python_version, installed_names=None):
             except (OSError, UnicodeError):
                 issues.append("無法讀取 " + name)
     reqs = []
-    for i, raw in enumerate(requested + constraints):
+    for i, raw in enumerate(requested + (constraints if include_constraints else [])):
         try:
             req = Requirement(raw)
             if i >= len(requested) and installed_names is not None and norm(req.name) not in installed_names:

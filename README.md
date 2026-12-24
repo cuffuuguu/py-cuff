@@ -2,11 +2,13 @@
 
 繁體中文 · [English](README.en.md)
 
-py-cuff 是 Windows 上的 Python 環境管理工具。你可以集中管理 uv、venv 和 Conda，找出重複安裝的套件，比較各專案的 PyTorch 和 CUDA 版本，讓需求相同的專案共用環境。
+py-cuff 是給開發者和 AI 助手一起用的 Windows Python 管理器。開第二個模型專案時，已有的 PyTorch 和 CUDA 函式庫可以繼續用。新專案缺什麼就裝什麼，需要另一個版本時才在專案裡單獨安裝。
 
 **[下載 Windows x64 安裝程式](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [發行說明](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
 
-在 Windows 的專案目錄裡跑 `py-cuff`，就能知道這個專案會用哪一支 Python。用 `py-cuff run` 跑程式，換個終端機也不用再猜上次啟用了哪個環境。
+在同一台電腦上，終端機、編輯器和 AI 助手可以用同一支 Python。GUI 和 TUI 也能查看散落各磁碟的 uv、venv、Conda 環境，比較 Python、PyTorch、CUDA 版本，清理前先留下套件清單。
+
+這份文件對應 0.2.0 原始碼。若最新安裝包仍是 0.1.0，請先依下方原始碼安裝方式使用新功能。
 
 ```powershell
 PS D:\work\caption> py-cuff
@@ -122,23 +124,33 @@ py-cuff run -m pytest
 
 「重複套件」依名稱和版本分組。選一組再按「驗證內容」，才會讀取候選檔案計算 SHA-256。已經透過硬連結共用的檔案不會再算成獨立副本。這個數字表示內容相同的邏輯大小。實際能省多少，取決於最後移走的環境、快取和磁碟配置。
 
-## 新專案用哪個環境？
+## 新專案只要跑一次 `py-cuff`
 
-新專案想直接用已裝好的 PyTorch，在空白專案目錄執行 `py-cuff run train.py` 就行。若還想單獨安裝這個專案的套件，先用以下指令建立專案環境。
+在專案根目錄執行。已經用 `py-cuff upgrade --apply --default` 設定 GPU 環境的話，新專案就能直接用那份 PyTorch。第一次使用且沒有共用環境時，py-cuff 會離線建立空白的共用環境，不會自動下載 PyTorch 或 CUDA。
 
 ```powershell
-py-cuff venv
+py-cuff
 py-cuff run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
-py-cuff run -m pip install rich
+py-cuff run train.py
 ```
 
-`py-cuff venv` 會用 uv 離線建立 `.venv`。專案套件優先，找不到才會從共用 venv 的 `site-packages` 載入。編輯器可直接選 `.venv\Scripts\python.exe`。套件來源固定為建立當下的共用 venv，更新那份套件也會影響專案。別移走來源目錄。
+編輯器選 `.venv\Scripts\python.exe`。請 AI 助手在專案根目錄先跑 `py-cuff`，再用 `py-cuff run` 執行程式。想知道這次選了哪個環境和哪些套件裝在專案裡，可用 `py-cuff --json`。
 
-原生 `uv venv` 會建立隔離環境。請在建立環境前選擇其中一個指令。py-cuff 不會覆寫現有的 `.venv`。有版本衝突或需要嚴格重現鎖檔時可用原生 uv。`uv sync`、`uv run` 和 `uv pip` 解析相依性時可能重新安裝共用套件。想沿用已滿足的依賴，請用 `py-cuff run -m pip install`。
+| 專案狀態 | py-cuff 會做什麼 |
+| --- | --- |
+| 新專案 | 用 uv 建立輕量的 `.venv`，讀取共用套件。專案自己的套件優先。 |
+| 新增或改動依賴 | 重跑 `py-cuff` 或 `py-cuff sync`。依照 `requirements.txt`、`requirements.in` 和 `pyproject.toml` 的一般依賴補裝缺少的 wheel。 |
+| 兩個專案要求不同版本 | 只有需要另一個版本的專案會裝自己的版本，不會升降級共用來源。 |
+| 已有 `uv.lock` | 依鎖檔同步，不自行改寫。鎖檔過期時先檢查變更，再執行 `uv lock`。 |
+| 原有的獨立環境或手動連結 | 保留原設定，回傳 Python 路徑，不自動接管或安裝。 |
 
-`py-cuff` 先找手動連結，接著找唯一的本機虛擬環境，再檢查共用環境。找到多個候選或原連結失效時，請用 `py-cuff use` 指定。
+### 為什麼 uv sync 可以省下空間？
 
-第一次在空白目錄執行時，如果尚無共用環境，會離線建立一份 starter。之後的空白專案沿用這份環境，安裝或更新套件也會影響其他使用它的專案。只想檢查設定時，先用 `py-cuff doctor`。
+專案透過 `.pth` 讀取共用套件。py-cuff 在專案內單獨登錄套件名稱、版本和依賴，讓 uv 看得見這些安裝紀錄。專案的 `RECORD` 只列本機登錄檔，沒有指向共用的程式檔。版本和來源吻合時，可以直接執行 `uv sync --locked`，不必再複製整份套件。
+
+鎖檔若指定另一個版本、不同 CUDA 組建或特定來源，uv 仍可安裝專案專用版本。裸跑 `uv sync` 可能建立或更新鎖檔、移除未宣告的套件登錄。更新共用套件或改動需求後，重跑 `py-cuff` 核對即可。共用目錄要留在原位。
+
+自動安裝只處理可用的 wheel。Python 版本不合、可編輯安裝、外部原始碼和複雜的相依性設定需要另行處理。要求嚴格隔離時，先用 `uv venv` 建獨立環境。只想檢查現況可用 `py-cuff doctor`。
 
 | 指令 | 何時用 |
 | --- | --- |

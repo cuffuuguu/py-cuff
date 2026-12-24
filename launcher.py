@@ -24,6 +24,7 @@ def dispatch(argv):
     gui.add_argument("--no-browser", action="store_true")
     gui.add_argument("--port", type=int, default=0)
     for mode, help_text in (("init","Resolve the interpreter for this project"),
+                            ("sync","Reconcile project dependencies with the shared environment"),
                             ("venv","Create a local uv .venv with access to the shared packages"),
                             ("doctor","Check Python, pip, CUDA and PATH"),
                             ("list","List indexed environments")):
@@ -82,10 +83,19 @@ def dispatch(argv):
             return
         from install import configure
         configure(remove=True)
+    elif mode in ("init", "sync"):
+        from project_sync import prepare
+        result = prepare(args.project)
+        if args.json:
+            emit_json(result)
+        else:
+            print(result["python"])
     elif mode == "venv":
         from project_context import shared_venv
+        from project_sync import register_packages
         from workspace import Workspace
         result = shared_venv(Workspace(), args.project)
+        register_packages(Path(result["shared"]), Path(result["python"]).parent.parent)
         if args.json:
             emit_json(result)
         else:

@@ -80,13 +80,13 @@ def project(folder, first_python="", options=None, envs=None):
     return data
 
 
-def _bootstrap(ws, root):
+def _bootstrap(ws, root, *, allow_project=False):
     """One offline starter environment for blank projects until a full build is selected."""
     import subprocess
     import sys
     from discovery import CACHE
     from operations import tool_path
-    if related_files(root) or (root / "src").exists() or any(root.glob("*.py")):
+    if not allow_project and (related_files(root) or (root / "src").exists() or any(root.glob("*.py"))):
         raise ValueError("請指定現有環境：py-cuff use <name-or-path>")
     target = CACHE / "runtimes" / "starter"
     if not target.exists():
@@ -107,7 +107,7 @@ def _bootstrap(ws, root):
     return ws.environment(env["id"])
 
 
-def shared_venv(ws, folder):
+def shared_venv(ws, folder, *, automatic=False):
     """Create a new uv venv. Only imports are inherited, never project files or scripts."""
     import subprocess
     from compatibility import deps
@@ -137,7 +137,7 @@ def shared_venv(ws, folder):
             or (site / "py-cuff-shared.pth").exists()):
         raise ValueError("請先選擇有效的共用 venv。")
     installed = {norm(p["name"]): p["version"] for p in packages(source)}
-    requirements, issues = deps(root, source["version"], installed)
+    requirements, issues = ([], []) if automatic else deps(root, source["version"], installed)
     for req in requirements:
         version = installed.get(norm(req.name))
         if version and not req.specifier.contains(version, prereleases=True):
@@ -179,7 +179,8 @@ def shared_venv(ws, folder):
         with (local / "sitecustomize.py").open("x", encoding="utf-8") as f:
             f.write("import os\n")
             f.write(f"_dirs = [p for p in {ascii(bins)} if os.path.isdir(p)]\n")
-            f.write("os.environ['PATH'] = os.pathsep.join(dict.fromkeys("
+            f.write("if not os.path.isdir(os.path.join(os.path.dirname(__file__), 'torch')):\n")
+            f.write("    os.environ['PATH'] = os.pathsep.join(dict.fromkeys("
                     "_dirs + os.environ.get('PATH', '').split(os.pathsep)))\n")
     # An unseeded uv venv otherwise resolves pip from the global PATH.
     for command, args in (("pip", "-m pip "), ("pip3", "-m pip "), ("python3", "")):

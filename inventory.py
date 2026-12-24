@@ -191,6 +191,8 @@ def packages(env):
         for info in files:
             if not info.lower().endswith((".dist-info", ".egg-info")) or info.startswith(("~", "-")):
                 continue
+            if (folder / info / "py-cuff.shared").is_file():
+                continue  # A local registration, not a second copy of the package.
             name, _, version = info.rsplit(".", 1)[0].partition("-")
             if info.endswith(".egg-info"):
                 try:

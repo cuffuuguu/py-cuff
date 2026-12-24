@@ -2,11 +2,13 @@
 
 [繁體中文](README.md) · English
 
-py-cuff manages Python, uv, venv and Conda environments on Windows. Find duplicate packages, compare PyTorch and CUDA builds, and reuse an environment across projects.
+py-cuff is a Windows Python manager for developers and coding agents. Start a second ML project without installing another copy of PyTorch and its CUDA libraries. Install missing dependencies locally and keep conflicting versions in the project that needs them.
 
 **[Download the Windows x64 installer](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [Release notes](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
 
-Run `py-cuff` in a Windows project folder to see which Python the project uses. Run a script with `py-cuff run` to use that interpreter even when your shell points somewhere else.
+Use the same interpreter from your terminal, editor and coding agent. The GUI and TUI find uv, venv and Conda environments across drives, compare Python, PyTorch and CUDA versions, and save package inventories before cleanup.
+
+This README covers the 0.2.0 source tree. If the latest installer is still 0.1.0, use the source instructions below for the new features.
 
 ```powershell
 PS D:\work\caption> py-cuff
@@ -122,23 +124,33 @@ Before moving the folder, py-cuff saves a snapshot and reads it back. Download t
 
 **Duplicates** groups packages by name and version. Select a group and choose **Verify contents** to compare candidate files using SHA-256. Files already shared through hard links are excluded from independent copies. Verified bytes measure identical content. The space you get back depends on which environment you retire, the cache and how the filesystem stores the files.
 
-## Starting a project
+## Start a project with one command
 
-To use PyTorch from the shared environment, run `py-cuff run train.py` in a new project. For a project that also needs its own packages, create a local environment first.
+Run `py-cuff` at the project root. If you selected a GPU environment with `py-cuff upgrade --apply --default`, the project can import that copy of PyTorch. Without a shared environment, py-cuff creates an empty starter offline. It does not download PyTorch or CUDA on first use.
 
 ```powershell
-py-cuff venv
+py-cuff
 py-cuff run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
-py-cuff run -m pip install rich
+py-cuff run train.py
 ```
 
-`py-cuff venv` uses uv offline to create `.venv`. Python looks in the project first and then in the shared venv's `site-packages`. Select `.venv\Scripts\python.exe` in your editor. The reference points to the shared venv selected at creation time. Keep it in place. Updating its packages affects projects that use them.
+Select `.venv\Scripts\python.exe` in your editor. Ask your coding agent to run `py-cuff` first, then use `py-cuff run` for scripts. Use `py-cuff --json` to see the interpreter and project-local packages.
 
-Choose either `py-cuff venv` or plain `uv venv` before creating the environment. py-cuff won't overwrite an existing `.venv`. Use plain uv for isolation, version conflicts or strict lockfile reproduction. The resolvers in `uv sync`, `uv run` and `uv pip` may install another copy of a shared package. Use `py-cuff run -m pip install` to reuse dependencies already on the import path.
+| Project state | What py-cuff does |
+| --- | --- |
+| New folder | Creates a lightweight uv `.venv` that imports local packages first, then shared packages. |
+| Dependencies changed | Run `py-cuff` or `py-cuff sync` again. It installs missing wheels for ordinary requirements in `requirements.txt`, `requirements.in` and `pyproject.toml`. |
+| Two projects need different versions | Installs the conflicting version in the project that needs it. The shared version stays in place. |
+| Existing `uv.lock` | Syncs without changing the lock. If it is stale, review changes before running `uv lock`. |
+| Existing independent environment or manual link | Returns the selected Python without taking over the environment or installing packages. |
 
-`py-cuff` first checks the saved project link, then looks for a single local virtual environment. If neither exists, it checks the shared environment. Use `py-cuff use` to resolve an ambiguous choice or a broken link.
+### How sharing works with uv sync
 
-If there's no shared environment yet, the first run in an empty folder creates a starter environment offline. Later empty projects use the same starter. A package change affects every project linked to it. For a diagnostic check without creating an environment, run `py-cuff doctor`.
+A `.pth` file makes shared modules importable. Small project-local distribution records expose their versions and dependencies to uv. Each local `RECORD` lists only registration files, never the shared code. When versions and sources match, `uv sync --locked` can reuse those packages without copying their contents.
+
+A lock that specifies a different version, CUDA build or source can still require a local install. Plain `uv sync` can create or update the lock and remove undeclared registrations. Run `py-cuff` again after changing requirements or updating shared packages. Keep the shared directory in place.
+
+Automatic installs use wheels only. Incompatible Python versions, editable installs, direct source dependencies and complex configurations require separate handling. For strict isolation, create an independent environment with `uv venv` first. Use `py-cuff doctor` to inspect a project without installing anything.
 
 | Command | What it does |
 | --- | --- |

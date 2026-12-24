@@ -440,3 +440,5 @@ Python 使用情況|Python usage
 請先選擇有效的共用 venv。|Select a working shared venv first.
 共用套件來源已失效。|The shared package directory is missing.
 此環境正在共用套件，請保留。|Keep this environment while its packages are shared.
+請檢查專案套件登錄檔：|Check the local distribution record at
+找不到 pyproject.toml|Missing pyproject.toml

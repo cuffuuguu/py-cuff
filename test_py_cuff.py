@@ -499,10 +499,13 @@ class Tests(unittest.TestCase):
                 launcher.main(["--project", str(a)])
             selected = Path(out.getvalue().strip())
             self.assertTrue(selected.is_file())
+            with redirect_stdout(StringIO()):
+                launcher.main(["--project", str(b)])
             other, _ = project_context.resolve(b)
-            self.assertEqual(str(selected), other["exe"])
-            self.assertEqual(len(discovery.load("options.json", {})["profiles"]), 2)
-            self.assertFalse(any(a.iterdir()) or any(b.iterdir()))
+            self.assertNotEqual(str(selected), other["exe"])
+            self.assertEqual(selected, a / ".venv/Scripts/python.exe")
+            self.assertEqual(inventory.shared_source(a / ".venv"), inventory.shared_source(b / ".venv"))
+            self.assertIsNotNone(inventory.shared_source(a / ".venv"))
             with self.assertRaises(SystemExit) as result:
                 launcher.main(["--project", str(a), "run", "-c", "import sys;sys.exit(7)"])
             self.assertEqual(result.exception.code, 7)
