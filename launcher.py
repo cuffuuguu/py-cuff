@@ -15,6 +15,8 @@ def dispatch(argv):
     from language import translate
     t = translate if load("options.json", {}).get("lang") == "en" else str
     parser = argparse.ArgumentParser(prog="py-cuff", description="Resolve a project interpreter, or manage Python and CUDA.")
+    from version import VERSION
+    parser.add_argument("--version", action="version", version="py-cuff " + VERSION)
     parser.add_argument("--project", default=".", help="Project directory (default: current directory)")
     parser.add_argument("--json", action="store_true", help="Structured output for doctor, list or init")
     sub = parser.add_subparsers(dest="mode")
@@ -62,6 +64,10 @@ def dispatch(argv):
     args = parser.parse_args(argv)
     mode = args.mode or "init"
     if mode == "uninstall":
+        from discovery import BUNDLED, ROOT
+        if BUNDLED:
+            subprocess.Popen([str(ROOT.parent / "Uninstall.exe")], cwd=Path.home())
+            return
         from install import configure
         configure(remove=True)
     elif mode == "gui":

@@ -4,9 +4,14 @@ import json
 import os
 from pathlib import Path
 import stat
+import sys
 
 ROOT = Path(__file__).resolve().parent
-CACHE = ROOT / ".pydeck" if (ROOT / ".pydeck/options.json").is_file() else ROOT / ".py-cuff"
+BUNDLED = ROOT.name == "app" and Path(sys.executable).parent == ROOT.parent / "runtime/python"
+if BUNDLED:
+    CACHE = Path(os.environ["LOCALAPPDATA"]) / "py-cuff/state"
+else:
+    CACHE = ROOT / ".pydeck" if (ROOT / ".pydeck/options.json").is_file() else ROOT / ".py-cuff"
 CONFIGS = {"pyproject.toml", "uv.toml", "uv.lock", ".python-version", "pipfile", "pipfile.lock",
            "poetry.lock", "pdm.lock", "environment.yml", "environment.yaml", "conda-lock.yml",
            ".condarc", "condarc", "pip.ini", "pip.conf", "pyvenv.cfg", "setup.cfg", "tox.ini",
@@ -30,7 +35,7 @@ def key(path):
 
 
 def save(name, data):
-    CACHE.mkdir(exist_ok=True)
+    CACHE.mkdir(exist_ok=True, parents=True)
     target = CACHE / name
     temp = target.with_suffix(".tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -42,6 +47,8 @@ def scan(roots, found, stopped=lambda: False, progress=lambda *a: None):
     count = errors = 0
     while stack and not stopped():
         path = stack.pop()
+        if BUNDLED and Path(path) == ROOT.parent / "runtime":
+            continue
         count += 1
         if count % 250 == 1:
             progress(path, count, errors)

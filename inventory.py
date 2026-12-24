@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from discovery import key
+from discovery import BUNDLED, key
 
 HOME = Path.home()
 LOCAL = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData/Local"))
@@ -111,6 +111,8 @@ def environment_id(folder):
 
 def describe(folder):
     p = Path(folder)
+    if BUNDLED and p == Path(sys.base_prefix):
+        return
     if not p.is_absolute() or not p.name or not p.is_dir():
         return
     cfg = p / "pyvenv.cfg"

@@ -2,6 +2,10 @@
 
 繁體中文 · [English](README.en.md)
 
+py-cuff 是 Windows 上的 Python 環境管理工具。你可以集中管理 uv、venv 和 Conda，找出重複安裝的套件，比較各專案的 PyTorch 和 CUDA 版本，讓需求相同的專案共用環境。
+
+**[下載 Windows x64 安裝程式](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [發行說明](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
+
 在 Windows 的專案目錄裡跑 `py-cuff`，就能知道這個專案會用哪一支 Python。用 `py-cuff run` 跑程式，換個終端機也不用再猜上次啟用了哪個環境。
 
 ```powershell
@@ -13,9 +17,12 @@ PS D:\work\caption> py-cuff run -m pytest
 
 ## 安裝
 
-需要 Windows 和 Python 3.9 以上。先把這份原始碼放在打算長期保留的目錄，雙擊 [Install.cmd](Install.cmd)，再開一個新的終端機。也可以在這個目錄執行 `python -E -s install.py`。
+1. 在 Windows 10 或 11（x64）下載並雙擊 `py-cuff-setup-x64.exe`。安裝完成後會自動開啟圖形介面，之後可從開始功能表搜尋 **py-cuff**。
+2. 另開 PowerShell 或 CMD，執行 `py-cuff --version`。若 IDE 的終端機找不到指令，請重開 IDE。
 
-安裝程式把啟動器放進 `%LOCALAPPDATA%\Programs\py-cuff\bin`，加入使用者的 PATH。啟動器會用安裝當下的 Python 載入這份原始碼。要搬家，先執行 `py-cuff uninstall`，移動目錄後再裝一次。解除安裝會保留環境和快照。
+安裝程式只安裝給目前使用者，會把 `%LOCALAPPDATA%\Programs\py-cuff\bin` 加入使用者 PATH。已內附執行工具所需的 Python 和 uv，不必事先安裝 Python。系統的 `python`、`pip` 和 `CUDA_PATH` 維持原設定。PyTorch 和 CUDA 可另外選裝。
+
+要移除程式，先關閉 py-cuff，再到 Windows「設定 → 應用程式」解除安裝。快照和環境會保留。若 starter 環境依賴內附的 Python，移除程式後需重新安裝或另選解譯器。
 
 第一次用，執行 `py-cuff gui`。它會在本機瀏覽器開啟管理頁面，掃描固定磁碟，先找 E 槽。只想查某個目錄，在「掃描環境」指定路徑。文字介面則用 `py-cuff tui`，按 **9** 掃描。圖形介面右上角和文字介面的 **L** 都能切換語言。
 
@@ -107,9 +114,13 @@ py-cuff run -m pytest
 
 建置會下載套件，短期內可能多用一份空間。環境和 uv 快取放在同一個磁碟，才有機會用硬連結。通過檢查的新版會成為新專案的預設環境，舊專案保留原連結。系統 Toolkit 和 PyTorch 使用的 CUDA 版本在「CUDA 管理」分開顯示。
 
+## 從原始碼執行
+
+開發者可使用 Python 3.9 以上執行 `python -E -s launcher.py gui` 或 `python -E -s launcher.py tui`。若要把原始碼版本註冊到 PATH，執行 `python -E -s install.py`。移動目錄前先執行 `py-cuff uninstall`。建置方式見 [Windows 打包說明](windows/README.md)。
+
 ## 本機資料與測試
 
-索引、連結和快照存在工具目錄的 `.py-cuff/`。早期安裝沿用 `.pydeck/`。兩個目錄都已排除於 Git。備份時請一併保存，尤其是裡面的共用環境。避免同時從兩個介面修改同一個環境。
+安裝版的索引、連結和快照放在 `%LOCALAPPDATA%\py-cuff\state`。原始碼版另存在專案目錄的 `.py-cuff/`，早期安裝沿用 `.pydeck/`，兩者皆已排除於 Git。請記得備份，避免從不同介面同時修改同一個環境。
 
 基本瀏覽使用 Python 標準函式庫。建置超集合需要 uv，回收需要 Send2Trash。需求檢查使用 packaging 和 tomllib 或 tomli，也可沿用 pip 內附的相容模組。Conda 和 NVIDIA 功能分別使用本機的 conda.exe 和 nvidia-smi。
 

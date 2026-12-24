@@ -2,6 +2,10 @@
 
 [繁體中文](README.md) · English
 
+py-cuff manages Python, uv, venv and Conda environments on Windows. Find duplicate packages, compare PyTorch and CUDA builds, and reuse an environment across projects.
+
+**[Download the Windows x64 installer](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [Release notes](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
+
 Run `py-cuff` in a Windows project folder to see which Python the project uses. Run a script with `py-cuff run` to use that interpreter even when your shell points somewhere else.
 
 ```powershell
@@ -13,9 +17,12 @@ PS D:\work\caption> py-cuff run -m pytest
 
 ## Install
 
-You'll need Windows and Python 3.9 or later. Keep this checkout where you want it to live. Double-click [Install.cmd](Install.cmd) or run `python -E -s install.py` from the checkout, then open a new terminal.
+1. On Windows 10 or 11 (x64), download and double-click `py-cuff-setup-x64.exe`. The GUI opens when installation finishes. To open it again, search for **py-cuff** in the Start menu.
+2. Open a new terminal and run `py-cuff --version`. Restart your IDE if its terminal cannot find the command.
 
-The installer adds `%LOCALAPPDATA%\Programs\py-cuff\bin` to your user PATH. The launchers there use the Python you installed with and load the code from this checkout. Before moving the checkout, run `py-cuff uninstall` and reinstall at the new location. Uninstalling leaves your environments and snapshots in place.
+Setup adds `%LOCALAPPDATA%\Programs\py-cuff\bin` to your user PATH. The app includes its own Python and uv. You do not need to install Python separately. Your system Python, pip and CUDA_PATH stay in place. PyTorch and CUDA are optional downloads.
+
+To uninstall, close py-cuff and remove it from **Settings → Apps** in Windows. Your snapshots and environments stay on disk. A starter environment created with the bundled Python may need the app reinstalled or a different interpreter.
 
 Start with `py-cuff gui`. The local web app scans fixed drives on first launch, starting with E: if present. Use **Scan** to search a particular folder. If you prefer a terminal, run `py-cuff tui` and press **9** to scan. Switch languages in the top right of the GUI or press **L** in the terminal menu.
 
@@ -107,9 +114,13 @@ In **Shared environment**, select the sources, interpreter and PyTorch backend. 
 
 A build downloads packages and temporarily needs more space. Keep the uv cache and the environment on the same volume for hard links to work. Once the build passes its checks it becomes the default for new projects. Existing projects keep their links. The **CUDA** page lists the system Toolkit and PyTorch's CUDA build separately.
 
+## Running from source
+
+Use Python 3.9 or later. Run `python -E -s launcher.py gui` or `python -E -s launcher.py tui`. To register a checkout on PATH, run `python -E -s install.py`. Run `py-cuff uninstall` before moving that checkout. See [Building for Windows](windows/README.md).
+
 ## Local files and tests
 
-The index, links and snapshots live in `.py-cuff/` under the checkout. Older installations keep using `.pydeck/`. Git ignores both directories. Back up the one you use, including any shared environments inside it. Avoid editing the same environment from two interfaces at once.
+The installed app stores its index, links and snapshots in `%LOCALAPPDATA%\py-cuff\state`. Source checkouts store them separately in `.py-cuff/` or `.pydeck/` for older checkouts. Both folders are ignored by Git. Keep a backup and avoid simultaneous changes to one environment from multiple interfaces.
 
 Browsing uses the Python standard library. Shared builds require uv. Moving a folder to the Recycle Bin requires Send2Trash. Dependency checks use packaging and tomllib or tomli, with fallbacks to compatible modules bundled with pip. Conda and NVIDIA features use the local conda.exe and nvidia-smi.
 

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from inventory import HOME, ROAM, LOCAL, describe, norm, packages
+from discovery import BUNDLED, ROOT
 
 NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 VERSION = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+!-]*")
@@ -20,6 +21,8 @@ def tool_path(name, tools):
     if tools.get(name):
         return tools[name] if Path(tools[name]).is_file() else ""
     if name == "uv":
+        if BUNDLED:
+            return str(ROOT.parent / "runtime/uv.exe")
         for path in (shutil.which("uv.exe"), HOME / ".local/bin/uv.exe", HOME / ".cargo/bin/uv.exe",
                      LOCAL / "Microsoft/WinGet/Links/uv.exe", *sorted((ROAM / "Python").glob("Python*/Scripts/uv.exe"), reverse=True)):
             if path and Path(path).is_file():

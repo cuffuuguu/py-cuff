@@ -64,7 +64,7 @@ class App:
             # Reuse the local cache on future uv installs into this volume.
             if (self.ws.options.get("sharedSettings", {}).get("local")
                     and Path(argv[0]).name.lower() == "uv.exe"
-                    and Path(env["path"]).drive.lower() == ROOT.drive.lower()
+                    and Path(env["path"]).drive.lower() == CACHE.drive.lower()
                     and action in ("sync","add","drop","install","upgrade")):
                 argv.extend(["--cache-dir", str(CACHE / "uv-cache"), "--link-mode", "hardlink"])
             cmd = subprocess.list2cmdline(argv)
