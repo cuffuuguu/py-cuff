@@ -7,7 +7,7 @@ import stat
 import sys
 
 import compatibility
-from inventory import describe, norm, packages
+from inventory import describe, norm, packages, shared_in_use, shared_source
 from records import snapshot, record
 from research import transition, runtime
 
@@ -34,6 +34,8 @@ def _plan(ws, env):
             or path == Path.cwd() or path in Path.cwd().parents or path in Path(sys.executable).parents):
         raise ValueError("只支援已轉移的專案 .venv 或 venv。")
     profiles = ws.options.get("profiles", [])
+    if shared_in_use(ws, path) or shared_source(path):
+        raise ValueError("此環境正在共用套件，請保留。")
     if any(p["id"] == env["id"] for p in profiles):
         raise ValueError("仍有專案連結到這個環境。")
     links = [p for p in profiles if Path(p["path"]) == project]

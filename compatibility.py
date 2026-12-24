@@ -3,7 +3,7 @@ import sys
 import re
 from pathlib import Path
 
-from inventory import packages, norm
+from inventory import packages, norm, shared_source
 
 
 def deps(folder, python_version, installed_names=None):
@@ -80,7 +80,14 @@ def deps(folder, python_version, installed_names=None):
 
 
 def check(folder, env):
-    installed = {norm(p["name"]):p["version"] for p in packages(env)}
+    installed = {}
+    parent = shared_source(env["path"])
+    if parent:
+        if not (parent / "Lib/site-packages").is_dir():
+            raise ValueError("共用套件來源已失效。")
+        installed.update({norm(p["name"]):p["version"]
+                          for p in packages(dict(path=str(parent), kind="venv"))})
+    installed.update({norm(p["name"]):p["version"] for p in packages(env)})
     reqs, problems = deps(folder, env["version"], installed)
     for req in reqs:
         version = installed.get(norm(req.name))

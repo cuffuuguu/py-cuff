@@ -7,7 +7,7 @@ import shutil
 import subprocess
 
 from discovery import key
-from inventory import children, packages
+from inventory import children, packages, shared_source
 from research import runtime
 
 SYSTEM = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32"
@@ -70,7 +70,7 @@ def session_env(env, toolkit):
     from runtime_upgrade import ENV, KIT
     variables = os.environ.copy()
     folders = []
-    if env and Path(env["path"]) == ENV:
+    if env and (Path(env["path"]) == ENV or shared_source(env["path"]) == ENV):
         # Keep the DLLs pinned by torch ahead of any standalone Toolkit libraries.
         folders.append(str(ENV / "Lib/site-packages/nvidia/cu13/bin/x86_64"))
         if not toolkit and (KIT / "bin/nvcc.exe").is_file():

@@ -124,6 +124,18 @@ Before moving the folder, py-cuff saves a snapshot and reads it back. Download t
 
 ## Starting a project
 
+To use PyTorch from the shared environment, run `py-cuff run train.py` in a new project. For a project that also needs its own packages, create a local environment first.
+
+```powershell
+py-cuff venv
+py-cuff run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
+py-cuff run -m pip install rich
+```
+
+`py-cuff venv` uses uv offline to create `.venv`. Python looks in the project first and then in the shared venv's `site-packages`. Select `.venv\Scripts\python.exe` in your editor. The reference points to the shared venv selected at creation time. Keep it in place. Updating its packages affects projects that use them.
+
+Choose either `py-cuff venv` or plain `uv venv` before creating the environment. py-cuff won't overwrite an existing `.venv`. Use plain uv for isolation, version conflicts or strict lockfile reproduction. The resolvers in `uv sync`, `uv run` and `uv pip` may install another copy of a shared package. Use `py-cuff run -m pip install` to reuse dependencies already on the import path.
+
 `py-cuff` first checks the saved project link, then looks for a single local virtual environment. If neither exists, it checks the shared environment. Use `py-cuff use` to resolve an ambiguous choice or a broken link.
 
 If there's no shared environment yet, the first run in an empty folder creates a starter environment offline. Later empty projects use the same starter. A package change affects every project linked to it. For a diagnostic check without creating an environment, run `py-cuff doctor`.

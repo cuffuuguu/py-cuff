@@ -124,6 +124,18 @@ py-cuff run -m pytest
 
 ## 新專案用哪個環境？
 
+新專案想直接用已裝好的 PyTorch，在空白專案目錄執行 `py-cuff run train.py` 就行。若還想單獨安裝這個專案的套件，先用以下指令建立專案環境。
+
+```powershell
+py-cuff venv
+py-cuff run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
+py-cuff run -m pip install rich
+```
+
+`py-cuff venv` 會用 uv 離線建立 `.venv`。專案套件優先，找不到才會從共用 venv 的 `site-packages` 載入。編輯器可直接選 `.venv\Scripts\python.exe`。套件來源固定為建立當下的共用 venv，更新那份套件也會影響專案。別移走來源目錄。
+
+原生 `uv venv` 會建立隔離環境。請在建立環境前選擇其中一個指令。py-cuff 不會覆寫現有的 `.venv`。有版本衝突或需要嚴格重現鎖檔時可用原生 uv。`uv sync`、`uv run` 和 `uv pip` 解析相依性時可能重新安裝共用套件。想沿用已滿足的依賴，請用 `py-cuff run -m pip install`。
+
 `py-cuff` 先找手動連結，接著找唯一的本機虛擬環境，再檢查共用環境。找到多個候選或原連結失效時，請用 `py-cuff use` 指定。
 
 第一次在空白目錄執行時，如果尚無共用環境，會離線建立一份 starter。之後的空白專案沿用這份環境，安裝或更新套件也會影響其他使用它的專案。只想檢查設定時，先用 `py-cuff doctor`。

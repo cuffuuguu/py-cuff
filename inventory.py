@@ -109,6 +109,26 @@ def environment_id(folder):
     return hashlib.sha256(key(folder).encode()).hexdigest()[:20]
 
 
+def shared_source(folder):
+    """Read only our one-line path marker. Never evaluate .pth code."""
+    marker = Path(folder) / "Lib/site-packages/py-cuff-shared.pth"
+    try:
+        with marker.open(encoding="utf-8-sig") as f:
+            lines = f.read(32768).splitlines()
+    except (OSError, UnicodeError):
+        return None
+    if len(lines) == 1:
+        site = Path(lines[0])
+        if (site.is_absolute() and not str(site).startswith("\\\\") and ".." not in site.parts
+                and site.name == "site-packages" and site.parent.name == "Lib"):
+            return site.parent.parent
+    return None
+
+
+def shared_in_use(ws, path):
+    return any(shared_source(e["path"]) == path for e in ws.data["envs"] if e["kind"] == "venv")
+
+
 def describe(folder):
     p = Path(folder)
     if BUNDLED and p == Path(sys.base_prefix):

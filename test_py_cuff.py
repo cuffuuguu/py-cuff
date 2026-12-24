@@ -55,6 +55,55 @@ class Tests(unittest.TestCase):
         (dist.parent / "sample.py").write_text("pass")
         return path
 
+    def test_shared_venv(self):
+        self.ws.options["shared"] = self.e["id"]
+        self.ws.refresh = lambda: None
+        root = self.root / "新專案"
+        root.mkdir()
+        (root / "requirements.txt").write_text("sample-pkg==1.0\n")
+
+        def create(cmd, **kwargs):
+            self.assertIn("--offline", cmd)
+            self.assertEqual(cmd[cmd.index("--python") + 1], self.e["exe"])
+            dest = Path(cmd[-1])
+            (dest / "Scripts").mkdir()
+            (dest / "Scripts/python.exe").touch()
+            (dest / "Lib/site-packages").mkdir(parents=True)
+            (dest / "pyvenv.cfg").write_text("uv = 1\nversion_info = 3.10.8\n")
+
+        with patch("operations.tool_path", return_value="uv.exe"), patch("subprocess.run", create):
+            result = project_context.shared_venv(self.ws, root)
+        child = root / ".venv"
+        self.assertEqual(Path(result["python"]), child / "Scripts/python.exe")
+        self.assertEqual(inventory.shared_source(child), self.a)
+        self.assertEqual(inventory.packages(inventory.describe(child)), [])
+        compatibility.check(root, inventory.describe(child))
+        (child / "Lib/site-packages/sample_pkg-2.0.dist-info").mkdir()
+        with self.assertRaises(ValueError):
+            compatibility.check(root, inventory.describe(child))
+        with self.assertRaises(ValueError):
+            project_context.shared_venv(self.ws, root)
+        self.ws.data = workspace.collect([self.a, child])
+        self.ws.options["shared"] = None
+        with self.assertRaisesRegex(ValueError, "Protected"):
+            purge._validate(self.ws, str(self.a))
+
+    def test_shared_venv_conflicts(self):
+        root = self.root / "new"
+        root.mkdir()
+        self.ws.options["shared"] = self.e["id"]
+        with patch("subprocess.run") as run:
+            for name, content in [(".python-version", "3.9"), ("requirements.txt", "sample-pkg>=2")]:
+                (root / name).write_text(content)
+                with self.assertRaises(ValueError):
+                    project_context.shared_venv(self.ws, root)
+                (root / name).unlink()
+                self.assertFalse((root / ".venv").exists())
+            self.ws.options["profiles"] = [{"path": str(root), "id": "another"}]
+            with self.assertRaises(ValueError):
+                project_context.shared_venv(self.ws, root)
+            run.assert_not_called()
+
     def test_scan_and_config(self):
         (self.p / "uv.lock").touch()
         paths = []

@@ -24,6 +24,7 @@ def dispatch(argv):
     gui.add_argument("--no-browser", action="store_true")
     gui.add_argument("--port", type=int, default=0)
     for mode, help_text in (("init","Resolve the interpreter for this project"),
+                            ("venv","Create a local uv .venv with access to the shared packages"),
                             ("doctor","Check Python, pip, CUDA and PATH"),
                             ("list","List indexed environments")):
         cmd = sub.add_parser(mode, help=help_text)
@@ -81,6 +82,16 @@ def dispatch(argv):
             return
         from install import configure
         configure(remove=True)
+    elif mode == "venv":
+        from project_context import shared_venv
+        from workspace import Workspace
+        result = shared_venv(Workspace(), args.project)
+        if args.json:
+            emit_json(result)
+        else:
+            print(result["python"])
+            print(t("共用套件來源"), result["shared"])
+            print(t("專案套件優先。請用 py-cuff run -m pip install 安裝專案套件。"))
     elif mode == "gui":
         import py_cuff
         sys.argv[1:] = ["--port", str(args.port)] + (["--no-browser"] if args.no_browser else [])

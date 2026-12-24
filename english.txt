@@ -434,3 +434,9 @@ Python 使用情況|Python usage
 已阻止解除安裝。|Uninstall blocked.
 輸入完整的 python.exe 路徑確認，Enter 取消|Type the full python.exe path to confirm. Enter cancels
 輸入完整的 python.exe 路徑確認|Type the full python.exe path to confirm
+共用套件來源|Shared packages from
+專案套件優先。請用 py-cuff run -m pip install 安裝專案套件。|Local packages take precedence. Use py-cuff run -m pip install for this project.
+此專案已有環境或連結，未覆寫。|This project already has an environment or link. Nothing was overwritten.
+請先選擇有效的共用 venv。|Select a working shared venv first.
+共用套件來源已失效。|The shared package directory is missing.
+此環境正在共用套件，請保留。|Keep this environment while its packages are shared.

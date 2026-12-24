@@ -10,7 +10,7 @@ import time
 
 import discovery
 from discovery import load, save
-from inventory import describe, packages
+from inventory import describe, packages, shared_in_use
 from operations import tool_path
 import records
 
@@ -26,6 +26,7 @@ def _validate(ws, supplied):
     live = describe(path)
     if (not env or not live or env["kind"] != live["kind"] or live["id"] != env["id"]
             or live["base"] or live["current"] or live["kind"] not in ("venv", "conda")
+            or shared_in_use(ws, path)
             or live["id"] in (ws.options.get("shared"), ws.options.get("aiRuntime", {}).get("id"))):
         raise ValueError(f"Protected or unrecognized environment: {path}")
     protected = [Path(sys.prefix), Path(sys.base_prefix), Path(sys.executable), Path.cwd(),

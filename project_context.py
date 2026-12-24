@@ -107,6 +107,92 @@ def _bootstrap(ws, root):
     return ws.environment(env["id"])
 
 
+def shared_venv(ws, folder):
+    """Create a new uv venv. Only imports are inherited, never project files or scripts."""
+    import subprocess
+    from compatibility import deps
+    from discovery import save
+    from inventory import norm, packages
+    from operations import tool_path
+    from records import before_link
+
+    root = Path(folder).resolve(strict=True)
+    if not root.is_dir() or root in (root.parent, Path.home()) or str(root).startswith("\\\\"):
+        raise ValueError("請指定已存在的專案資料夾。")
+    target = root / ".venv"
+    links = ws.options.get("profiles", [])
+    link = next((p for p in links if key(p["path"]) == key(root)), None)
+    shared = ws.options.get("shared")
+    if (os.path.lexists(target) or any((root / n / "pyvenv.cfg").is_file()
+                                     for n in ("venv", "env", ".env"))
+            or (root / "pyvenv.cfg").exists() or (link and link["id"] != shared)):
+        raise ValueError("此專案已有環境或連結，未覆寫。")
+    source = next((e for e in ws.data["envs"] if e["id"] == shared), None)
+    if not source or source["kind"] != "venv" or source["issue"] or not source["version"]:
+        raise ValueError("請先選擇有效的共用 venv。")
+    parent = Path(source["path"])
+    site = parent / "Lib/site-packages"
+    if (not site.is_dir() or parent in root.parents or not parent.is_absolute()
+            or str(parent).startswith("\\\\") or any(c in str(parent) for c in ";\r\n")
+            or (site / "py-cuff-shared.pth").exists()):
+        raise ValueError("請先選擇有效的共用 venv。")
+    installed = {norm(p["name"]): p["version"] for p in packages(source)}
+    requirements, issues = deps(root, source["version"], installed)
+    for req in requirements:
+        version = installed.get(norm(req.name))
+        if version and not req.specifier.contains(version, prereleases=True):
+            issues.append(f"{req} ({version})")
+    if issues:
+        raise ValueError("此專案需保留獨立環境：" + "、".join(issues[:8]))
+    uv = tool_path("uv", ws.options.get("tools", {}))
+    if not uv:
+        raise ValueError("找不到 uv.exe，請在「路徑管理」指定位置。")
+    if link:
+        before_link(ws, root, "變更連結前")
+    # Reserve an empty directory so uv can never replace an existing venv.
+    target.mkdir()
+    variables = {k: v for k, v in os.environ.items()
+                 if not k.upper().startswith(("UV_", "PYTHON", "VIRTUAL_ENV"))}
+    try:
+        subprocess.run([uv, "venv", "--offline", "--no-config", "--no-project", "--quiet",
+                        "--no-python-downloads", "--python", source["exe"], str(target)],
+                       cwd=parent, env=variables, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        try:
+            target.rmdir()  # only if still empty
+        except OSError:
+            pass
+        raise
+    child = describe(target)
+    local = target / "Lib/site-packages"
+    if (not child or child["issue"] or child["kind"] != "venv" or not local.is_dir()
+            or local.resolve() != local
+            or child["version"].split(".")[:2] != source["version"].split(".")[:2]):
+        raise ValueError("環境已失效，請重新掃描。")
+    with (local / "py-cuff-shared.pth").open("x", encoding="utf-8") as f:
+        f.write(str(site) + "\n")
+    # CUDA wheels look under sys.prefix. Make the parent's DLLs visible only
+    # to this interpreter and its children, including direct IDE invocations.
+    bins = [str(p) for p in sorted((site / "nvidia").glob("*/bin*")) if p.is_dir()]
+    bins += [str(Path(p) / "x86_64") for p in bins if (Path(p) / "x86_64").is_dir()]
+    if bins:
+        with (local / "sitecustomize.py").open("x", encoding="utf-8") as f:
+            f.write("import os\n")
+            f.write(f"_dirs = [p for p in {ascii(bins)} if os.path.isdir(p)]\n")
+            f.write("os.environ['PATH'] = os.pathsep.join(dict.fromkeys("
+                    "_dirs + os.environ.get('PATH', '').split(os.pathsep)))\n")
+    # An unseeded uv venv otherwise resolves pip from the global PATH.
+    for command, args in (("pip", "-m pip "), ("pip3", "-m pip "), ("python3", "")):
+        with (target / "Scripts" / (command + ".cmd")).open("x", encoding="ascii") as f:
+            f.write('@echo off\n"%~dp0python.exe" ' + args + '%*\n')
+    ws.known.add(str(target))
+    ws.refresh()
+    if link:
+        link["id"] = child["id"]
+        save("options.json", ws.options)
+    return dict(python=child["exe"], shared=str(parent), id=child["id"])
+
+
 def resolve(folder=".", requested=None):
     from discovery import save, ROOT
     from workspace import Workspace
