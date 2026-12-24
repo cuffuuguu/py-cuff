@@ -10,6 +10,8 @@ import tempfile
 import time
 
 from dependencies import ROOT
+sys.path.insert(0, str(ROOT))
+from version import VERSION
 
 SETUP = "py-cuff-setup-x64.exe"
 OLD_SHA = "457bfb8af3ed0197da0aceab3d7ed414f364f1ec47222f25eb4bd01145aecf94"
@@ -38,7 +40,7 @@ def fixture(url,limit,dst=None):
     return hashlib.sha256(dst.read_bytes()).hexdigest()
 u._get=fixture
 assert u.apply('0.2.0')['state']=='restarting'
-"""
+""".replace("0.2.0", VERSION)
 
 
 def rollback(parent, helper, env):
@@ -57,7 +59,7 @@ def rollback(parent, helper, env):
     (stage/"py-cuff-portable/portable.flag").touch()
     runner = stage/"UpdateHost.exe"
     shutil.copyfile(helper, runner)
-    process = subprocess.run([str(runner),"2147483647","0.2.0","0"], cwd=stage,env=env, timeout=40)
+    process = subprocess.run([str(runner),"2147483647",VERSION,"0"], cwd=stage,env=env, timeout=40)
     assert process.returncode==1 and (home/"update-result.txt").read_text(encoding="utf-8").startswith("ERROR")
     assert all((home/p).read_bytes() == b"old" for p in parts)
 
@@ -98,7 +100,7 @@ def smoke(old):
         snapshots = {p:p.read_bytes() for p in state.glob("*.json")}
         assert json.loads(snapshots[state/"options.json"])["profiles"]
         install(new)
-        assert run("--version").strip()=="py-cuff 0.2.0"
+        assert run("--version").strip()=="py-cuff "+VERSION
         assert all(p.read_bytes()==data for p,data in snapshots.items())
         print("Manual upgrade preserved user state",flush=True)
         rollback(tmp,home/"app/UpdateHost.exe",env)
@@ -112,8 +114,8 @@ def smoke(old):
             if status.is_file() and status.stat().st_size:
                 break
             time.sleep(.5)
-        assert status.read_text(encoding="utf-8")=="OK 0.2.0", status.read_text(encoding="utf-8")
-        assert run("--version").strip()=="py-cuff 0.2.0"
+        assert status.read_text(encoding="utf-8")=="OK "+VERSION, status.read_text(encoding="utf-8")
+        assert run("--version").strip()=="py-cuff "+VERSION
         assert all(p.read_bytes()==data for p,data in snapshots.items())
         assert Path(json.loads(run("--json"))["python"])==python
         assert run("run","-c","print(123)").strip()=="123"

@@ -26,6 +26,12 @@ def release(ver="0.3.0"):
 
 class SelfUpdateTests(unittest.TestCase):
     def setUp(self):
+        here = patch.object(app, "VERSION", "0.2.0")
+        here.start()
+        self.addCleanup(here.stop)
+        pinned = patch.object(updates, "VERSION", "0.2.0")
+        pinned.start()
+        self.addCleanup(pinned.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
@@ -84,6 +90,7 @@ class SelfUpdateTests(unittest.TestCase):
 
     def test_release_notice_does_not_install(self):
         versions={k:v[2] for k,v in updates.SOURCES.items()}
+        versions["app"] = "0.2.0"
         with patch.object(updates,"installed",return_value=versions), patch.object(
             updates,"fetch",side_effect=dict(versions,app="0.3.0").__getitem__), patch.object(app,"apply") as install:
             updates.check()
@@ -102,7 +109,7 @@ class SelfUpdateTests(unittest.TestCase):
         client.updating=False
         client.audit={}
         client.port=8888
-        with patch.object(app, "apply", return_value={"state":"current"}) as trigger:
+        with patch.object(app, "apply", return_value={"state":"current"}) as trigger, patch("py_cuff.VERSION","0.2.0"):
             with self.assertRaises(ValueError):
                 client.api("self-update",dict(version="0.3.0"))
             trigger.assert_not_called()

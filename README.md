@@ -26,6 +26,23 @@ PS D:\work\caption> py-cuff run -m pytest
 
 第一次用，執行 `py-cuff gui`。它會在本機瀏覽器開啟管理頁面，掃描固定磁碟，先找 E 槽。只想查某個目錄，在「掃描環境」指定路徑。文字介面則用 `py-cuff tui`，按 **9** 掃描。圖形介面右上角和文字介面的 **L** 都能切換語言。
 
+## 刪除不用的 Python 版本
+
+先在「掃描環境」重掃放專案的磁碟。回到「專案與環境」→ **Python**，點選一筆安裝，再按「查看依賴與解除安裝」。文字介面在主選單按 **P**。指令列可先看清單，再指定版本、ID 或完整的 python.exe 路徑。
+
+```powershell
+py-cuff python list
+py-cuff python usage 3.10.8
+py-cuff python usage 3.10.8 --json
+py-cuff python remove 3.10.8
+```
+
+最後一行也會先列出依賴，輸入畫面上的完整 python.exe 路徑才會解除安裝。按 Enter 取消。同版本裝在多處時，請用 ID 或路徑。工具會比對 pyvenv.cfg 的實際位置與專案連結，單純指定版本的 .python-version 只作提示。已知環境仍在使用、無法確認基底的相關環境，或是 py-cuff 自己需要的 Python 都會擋下操作。
+
+支援由 uv 管理的標準 CPython，以及可由 Windows 登錄資訊唯一識別、可使用 WinGet 移除的 Python.org 64 位元安裝。會先保存套件快照，再呼叫原生解除安裝工具。Conda 環境仍由環境清理功能管理。其他程式內嵌的 Python 不會直接刪除。
+
+檢查範圍包括索引、已知專案位置和目前的虛擬環境，無法保證找到所有腳本、IDE 設定、排程或未掃描的資料夾。執行前請先關閉使用該 Python 的程式。
+
 ## 安裝 GPU 版 PyTorch
 
 在 Windows x64 上，先跑 `py-cuff upgrade` 核對版本和位置。只要看計畫就停在這一步。確認後執行下列指令。

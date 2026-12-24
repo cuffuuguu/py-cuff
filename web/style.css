@@ -102,3 +102,4 @@ progress{accent-color:var(--green);width:100%}.inside .line.source{gap:10px}.sou
 #releases .releaseNote{padding:9px 18px;background:#eef8f6;color:#376359}
 #releases .appUpdate{background:#e7f8f4;color:#154c45}
 #releases .appUpdate a{color:#126d61;font-size:13px;text-decoration:underline}
+.danger{background:#a82335;border-color:#a82335;color:white}.danger:hover{background:#8e1f2e;border-color:#8e1f2e;color:white}.danger:disabled{cursor:not-allowed;background:#f2e7e9;border-color:#eddcdf;color:#866a70}

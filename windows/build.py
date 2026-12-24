@@ -19,7 +19,7 @@ SETUP = "py-cuff-setup-x64.exe"
 MODULES = """
 cleanup compatibility diagnostics discovery gpu install inventory language launcher
 operations project_context purge py_cuff records research runtime_upgrade shared_env
-storage tui updates version workspace self_update
+storage tui updates version workspace self_update interpreters
 """.split()
 WEB = "app.js art.svg index.html lab.js logo.svg style.css".split()
 

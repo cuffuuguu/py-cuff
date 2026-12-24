@@ -13,7 +13,7 @@ The build copies an explicit list of app modules, web assets and documentation i
 
 The smoke test runs the installer with `/S /PORTABLE` in a temporary directory. It uses a disposable registry key to test the same PATH code without editing the current user's environment. It checks a starter venv, argument forwarding, both terminal entry points, the GUI resources and uninstallation. The test removes its own temporary directory on exit.
 
-For the v0.2.0 update test, save the published v0.1.0 installer separately. Run `python -E -s windows/update_smoke.py <path-to-v0.1.0-installer>`. It checks the old installer digest, upgrades a portable copy, exercises a failed file swap and simulates a newer GitHub release using the local installer. The test compares the state files byte for byte and runs Python from the original starter environment after the update.
+For the update test, save the published v0.1.0 installer separately. Run `python -E -s windows/update_smoke.py <path-to-v0.1.0-installer>`. It checks the old installer digest, upgrades a portable copy, exercises a failed file swap and simulates a newer GitHub release using the local installer. The test compares the state files byte for byte and runs Python from the original starter environment after the update.
 
 The updater accepts stable tags from the official public repository. Keep the asset names below and provide a single SHA-256 entry for the installer. The Windows helper replaces the program files after the running instance exits. It never launches the uninstaller or rebuilds project environments. A successful version check lets it discard files identified in the previous build manifest.
 

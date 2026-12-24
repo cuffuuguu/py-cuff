@@ -405,3 +405,32 @@ Windows 應用程式別名優先|Windows app alias has priority
 替代環境的套件版本不同，保留舊環境。|The replacement has different package versions. Keep the old environment.
 清理條件已變更，請重新預演。|The preview is out of date. Review it again.
 快照驗證失敗，已取消清理。|Cannot verify the snapshot. Cleanup cancelled.
+Python 安裝版本|Python installations
+Python 使用情況|Python usage
+其他或內嵌|Other or bundled
+查看依賴與解除安裝|Check usage and uninstall
+正在核對環境路徑…|Checking environment paths…
+解除安裝 Python 前|Before Python uninstall
+解除安裝 Python|Uninstall Python
+解除安裝完成。|Uninstall completed.
+原生解除安裝未完成，請重新整理檢查。|The uninstaller did not complete. Refresh and check the installation.
+找不到唯一安裝，請用 py-cuff python list 的 ID 或完整路徑。|No unique match. Use an ID or full path from py-cuff python list.
+請等待掃描完成。|Wait for the scan to finish.
+無法確認原生解除安裝方式，禁止直接刪除目錄。|Protected installation or no verified native uninstaller. Folder deletion is disabled.
+目前使用中或受保護的 Python。|Python is active or protected.
+仍有環境或專案依賴此安裝，請先遷移或移除依賴。|Environments or projects still depend on this installation. Migrate them before uninstalling.
+有環境無法確認來源，請先檢查。|Some environments have an unknown base. Review them first.
+版本檔只指定版本，未必指向此安裝。|A version pin may refer to a different installation.
+此安裝位於 PATH，移除後指令順序可能改變。|This installation is on PATH. Uninstalling may change command resolution.
+這個 Python 版本的使用者目錄內有 uv，移除後可能要重裝 uv。|The user Scripts folder for this Python contains uv. You may need to reinstall uv.
+請重新檢查依賴並輸入完整的 python.exe 路徑。|Review the dependencies again and enter the full python.exe path.
+依賴環境|Dependent environments
+版本檔提示|Version pins
+待確認|Unresolved
+無法讀取環境設定|Cannot read environment configuration
+無法確認基底 Python|Unknown base interpreter
+僅涵蓋已索引與已知位置。移除前請重新掃描專案。|Covers indexed and known locations. Rescan your projects before uninstalling.
+會先保存版本快照，再由原生工具解除安裝。快照不包含程式檔。|An inventory will be saved before the native uninstaller runs. It contains no program files.
+已阻止解除安裝。|Uninstall blocked.
+輸入完整的 python.exe 路徑確認，Enter 取消|Type the full python.exe path to confirm. Enter cancels
+輸入完整的 python.exe 路徑確認|Type the full python.exe path to confirm

@@ -31,6 +31,14 @@ def dispatch(argv):
         cmd.add_argument("--project", default=argparse.SUPPRESS)
     clean = sub.add_parser("clean", help="Preview old venvs and possible replacements. Never removes files.")
     clean.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    python = sub.add_parser("python", help="List, inspect or uninstall an independent Python")
+    modes = python.add_subparsers(dest="operation", required=True)
+    for action in ("list", "usage", "remove"):
+        cmd = modes.add_parser(action)
+        if action != "list":
+            cmd.add_argument("target", help="Unique version, ID or full path to python.exe")
+        if action != "remove":
+            cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     purge = sub.add_parser("purge", help="Archive inventories and permanently remove specific old environments")
     purge.add_argument("paths", nargs="+", help="Exact absolute project venv or named Conda child paths")
     purge.add_argument("--apply", action="store_true", help="Permanently delete these environment folders after verification, without the Recycle Bin")
@@ -126,6 +134,27 @@ def dispatch(argv):
                 print(f"{key:14} {value}")
             if not args.check and not args.apply:
                 print("Preview only. Run py-cuff upgrade --apply to install and verify.")
+    elif mode == "python":
+        import interpreters
+        from workspace import Workspace
+        ws = Workspace()
+        if args.operation == "list":
+            systems = [e for e in ws.data["envs"] if e["kind"] == "system"]
+            if args.json:
+                emit_json(systems)
+            else:
+                for e in systems:
+                    print(f"{e['id']} {e['version']:10} {e['exe']}")
+        else:
+            report = interpreters.preview(ws, args.target)
+            if args.operation == "remove":
+                if args.json:
+                    parser.error("Use python usage for JSON; removal requires interactive confirmation")
+                interpreters.interactive_remove(ws, report, t)
+            elif args.json:
+                emit_json(report)
+            else:
+                interpreters.display(report, t)
     elif mode == "purge":
         from purge import execute
         from workspace import Workspace

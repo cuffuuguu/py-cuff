@@ -74,6 +74,7 @@ def verify():
         assert "Workspace" in invoke(exe,"tui",data="q\n")
         assert "Workspace" in invoke(home/"bin/py-cuff-tui.exe",data="q\n")
         assert json.loads(invoke(exe,"doctor","--json"))["project"]["python"]==str(resolved)
+        assert isinstance(json.loads(invoke(exe,"python","list","--json")), list)
         assert json.loads(invoke(exe,"updates","--cached","--json"))["auto"] is False
         assert json.loads(invoke(exe,"upgrade","--json"))["backend"].startswith("cu")
         print("CLI, TUI, starter venv, Unicode and argument quoting passed",flush=True)

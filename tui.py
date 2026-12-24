@@ -299,6 +299,18 @@ class Terminal:
                                  version=input("Python [3.12] ") or "3.12" if kind=="conda" else "")
         elif key == "r":
             self.ws.refresh()
+        elif key == "p":
+            import interpreters
+            self.ws.refresh()
+            env = self.choose("Python 安裝版本", [e for e in self.ws.data["envs"] if e["kind"]=="system"],
+                              lambda e: f"{e['version']:10}  {e['exe']}")
+            if env:
+                report = interpreters.preview(self.ws, env["id"])
+                if report["blocked"]:
+                    interpreters.display(report, self.t)
+                else:
+                    interpreters.interactive_remove(self.ws, report, self.t)
+                self.wait()
         elif key == "v":
             report = updates.report(self.app.checker.running)
             updates.display(report, self.t)
@@ -355,7 +367,8 @@ class Terminal:
             labels = ["專案與環境","設定檔","路徑管理","CUDA 管理","重複套件","環境快照","共用超集合","已連結專案","掃描環境","建立環境","操作紀錄","清理預演"]
             labels.append("升級與驗證")
             labels.append("檢查更新")
-            for k,label in zip("123456789CJDUV", labels):
+            labels.append("Python 安裝版本")
+            for k,label in zip("123456789CJDUVP", labels):
                 print(f" [{k}]  {self.t(label)}")
             print(self.t("\n [R] 重新整理    [L] English    [Q] 離開", "\n [R] Refresh    [L] 繁體中文    [Q] Quit"))
             key = input(" › ").strip().lower()

@@ -10,6 +10,7 @@ import threading
 import time
 import webbrowser
 import gpu
+import interpreters
 import shared_env
 import records
 import cleanup
@@ -56,6 +57,16 @@ class App:
                 return dict(**runtime_upgrade.plan(), cmd=cmd)
             label = "驗證 GPU 環境" if action == "runtime-check" else "並存安裝 GPU 環境"
             path = str(runtime_upgrade.ENV)
+        elif action == "python-remove":
+            if env["kind"] != "system":
+                raise ValueError("無法確認原生解除安裝方式，禁止直接刪除目錄。")
+            if preview:
+                with self.ws.lock:
+                    return interpreters.preview(self.ws, env["id"])
+            if data.get("confirmation") != env["exe"] or not data.get("token"):
+                raise ValueError("請重新檢查依賴並輸入完整的 python.exe 路徑。")
+            label, path = "解除安裝 Python", env["path"]
+            cmd = "py-cuff python remove " + env["id"]
         elif action == "shared":
             plan = shared_env.plan(self.ws, env, data)
             if preview:
@@ -76,10 +87,12 @@ class App:
             label, path = LABELS[action], data["target"] if action == "create" else env["path"]
         if preview:
             return dict(cmd=cmd)
-        if data.get("cmd") != cmd:
+        if action != "python-remove" and data.get("cmd") != cmd:
             raise ValueError("指令已變更，請重新預覽。")
         with self.lock:
             if self.updating or (self.jobs and self.jobs[0]["state"] == "running"):
+                raise ValueError("請等待目前的操作完成。")
+            if action == "python-remove" and (self.audit.get("running") or self.ws.status.get("active")):
                 raise ValueError("請等待目前的操作完成。")
             job = dict(id=secrets.token_hex(6), name=label, path=path,
                        cmd=cmd, state="running", log="", time=int(time.time()))
@@ -94,6 +107,10 @@ class App:
                         runtime_upgrade.verify(output)
                     else:
                         runtime_upgrade.upgrade(self.ws, output, make_default)
+                    job["state"] = "done"
+                    return
+                if action == "python-remove":
+                    interpreters.remove(self.ws, data, output)
                     job["state"] = "done"
                     return
                 if action == "shared":

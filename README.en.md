@@ -26,6 +26,23 @@ To uninstall, close py-cuff and remove it from **Settings → Apps** in Windows.
 
 Start with `py-cuff gui`. The local web app scans fixed drives on first launch, starting with E: if present. Use **Scan** to search a particular folder. If you prefer a terminal, run `py-cuff tui` and press **9** to scan. Switch languages in the top right of the GUI or press **L** in the terminal menu.
 
+## Uninstalling a Python version
+
+Scan your project drives first. In **Workspace**, filter by **Python**, open an installation and select **Check usage and uninstall**. In the TUI, press **P**. The CLI accepts an exact version, an installation ID or a full path to python.exe.
+
+```powershell
+py-cuff python list
+py-cuff python usage 3.10.8
+py-cuff python usage 3.10.8 --json
+py-cuff python remove 3.10.8
+```
+
+The last command also shows dependencies before asking for the full python.exe path. Press Enter to cancel. Use the ID or path if multiple installations share a version. py-cuff follows interpreter references in pyvenv.cfg and checks project links. A .python-version pin is advisory. Known dependents, unresolved potential dependencies and protected interpreters block removal.
+
+Supported installations include standard uv-managed CPython and uniquely registered 64-bit Python.org installations removable by WinGet. py-cuff saves a package inventory and uses the native uninstaller. Use the environment cleanup commands for Conda environments. Embedded interpreters are protected.
+
+The check covers indexed locations, known projects and the active environment. It cannot find every script, IDE setting, scheduled task or unscanned folder. Close programs using the interpreter before removal.
+
 ## Installing GPU PyTorch
 
 On Windows x64, run `py-cuff upgrade` to see versions and destinations without installing anything. To install the release and use it for new projects, run both commands below.

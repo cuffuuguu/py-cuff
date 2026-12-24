@@ -104,7 +104,7 @@ function home(){
  <div class="identity">${toolIcon(e.tool)}<div class="grow"><b>${esc(e.name)} ${S.pins.includes(e.id)?icon('pin',14):''}</b>${dim(e.path)}</div></div>
  <div>${badge(e.tool)}</div><div class="version">${esc(e.version||'—')}${e.issue?`<span class="warn" title="${esc(e.issue)}">${icon('warn',16)}待檢查</span>`:''}</div>
  <div class="files">${primary?`<span class="clip" title="${esc(files.join('、'))}">${esc(primary)}</span>${files.length>1?'<small>+'+(files.length-1)+'</small>':''}`:'—'}</div>
- <div class="actions">${rowActions(e.path)}${icon('arrow',17)}</div></div>`;
+ <div class="actions">${rowActions(e.path)}${e.kind==='system'?ib('pythonUsage','查看依賴與解除安裝','route',e.id):icon('arrow',17)}</div></div>`;
  }).join('');
 }
 function pathRow(l,p){
@@ -189,6 +189,7 @@ function details(id){
  openDlg(drawer,e.name,`<div class="flex">${badge(e.tool)}<b>Python ${esc(e.version||'—')}</b><div class="grow"></div>${btn('pin',pins?'已釘選':'釘選','pin',id,pins?'soft':'')}</div>
  ${e.issue?`<p class="warn">${esc(e.issue)}</p>`:''}
  <div class="bar">${btn('terminal','終端機','terminal',id,'primary')+btn('profile','連結專案','route',id)+btn('packages','套件管理','box',id)}</div>
+ ${e.kind==='system'?btn('pythonUsage','查看依賴與解除安裝','route',id,'soft'):''}
  <h3>路徑</h3>${pathRow('Python 執行檔',e.exe)+pathRow('環境目錄',e.path)}${e.project!==e.path?pathRow('專案目錄',e.project):''}
  ${profiles.map(p=>pathRow('已連結專案',p.path)).join('')}
  <h3>設定檔 · ${e.files.length}</h3>${e.files.map(p=>fileRow({name:base(p),path:p})).join('')||blank('此目錄沒有辨識到設定檔。')}
@@ -233,6 +234,8 @@ async function action(a,v,el){
  switch(a){
  case 'updateNow':return refreshReleases({refresh:true});
  case 'selfUpdate':return installRelease(v);
+ case 'pythonUsage':return showPythonUsage(v);
+ case 'removePython':return removePython(v);
  case 'updateAuto':return refreshReleases({auto:!releaseInfo.auto});
  case 'language':
   english=(await api('language',{lang:english?'zh':'en'}))==='en';

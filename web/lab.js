@@ -1,5 +1,43 @@
 'use strict';
 
+let pythonPreview, pythonRequest=0;
+async function showPythonUsage(id){
+ const request=++pythonRequest;
+ pythonPreview=null;
+ openDlg(modal,'Python 使用情況',blank('正在核對環境路徑…'));
+ const r=await api('preview',{action:'python-remove',id});
+ if(request!==pythonRequest||!modal.open||!$('#modal .blank'))return;
+ pythonPreview=r;
+ const group=(title,rows)=>`<h3>${title} · ${rows.length}</h3>`+rows.map(x=>
+   typeof x==='string'?`<p class="wrap">${esc(x)}</p>`:
+   `<div class="line"><div class="grow"><b>${esc(x.name||x.reason)}　${esc(x.via||'')}</b>${dim(x.path)}
+   ${x.project?dim(x.project):''}</div>${ib('copy','複製路徑','copy',x.path)}</div>`).join('');
+ const alerts=[...r.warnings,...r.blocked].map(s=>`<p class="warn wrap">${icon('warn',16)} ${esc(s)}</p>`).join('');
+ const allow=!r.blocked.length&&!!r.cmd;
+ openDlg(modal,'Python 使用情況',`<div class="flex"><b>Python ${esc(r.version)}</b><span class="badge soft">${esc(r.manager)}</span></div>
+   ${pathRow('Python 執行檔',r.exe)}
+   <p class="note">僅涵蓋已索引與已知位置。移除前請重新掃描專案。${r.scan?'　'+fmt(r.scan):''}</p>
+   ${group('依賴環境',r.environments)}${group('已連結專案',r.projects)}
+   ${r.uncertain.length?group('待確認',r.uncertain):''}${r.pins.length?group('版本檔提示',r.pins):''}
+   ${alerts}
+   ${allow?`<details><summary>檢視指令</summary><pre>${esc(r.cmd)}</pre></details>
+    <p class="note">會先保存版本快照，再由原生工具解除安裝。快照不包含程式檔。</p>
+    ${field('輸入完整的 python.exe 路徑確認',input('confirmPython',r.exe))}`:''}`,
+   btn('close','關閉')+(allow?btn('removePython','解除安裝 Python','trash',id,'danger'):''));
+ if(allow){
+  const button=modal.querySelector('[data-act="removePython"]');
+  button.disabled=true;
+  $('#confirmPython').oninput=e=>{button.disabled=e.target.value.trim()!==r.exe};
+ }
+}
+async function removePython(id){
+ const r=pythonPreview;
+ if(!r||id!==r.id||r.blocked.length||$('#confirmPython').value.trim()!==r.exe)return;
+ const j=await api('run',{id,action:'python-remove',token:r.token,confirmation:r.exe});
+ pythonPreview=null;
+ drawer.close();jobView(j);
+}
+
 let releaseInfo, releaseTimer, releaseRequest=0, updatingApp=false;
 async function refreshReleases(options={}){
  if(updatingApp)return;
