@@ -67,8 +67,12 @@ def verify():
         (state/"options.json").write_text(json.dumps(dict(full=True, lang="en", profiles=[], tools={}, pins=[])))
         (state/"update-settings.json").write_text('{"auto":false}')
         assert invoke(exe,"--version").strip() == "py-cuff "+(ROOT/"version.py").read_text().split('"')[1]
-        resolved = Path(json.loads(invoke(exe,"--json"))["python"])
+        resolved = Path(invoke(exe).strip())
         assert resolved.is_file() and resolved == project / ".venv/Scripts/python.exe"
+        before = json.loads(invoke(exe,"diff","--json"))
+        assert before["active"]
+        point = json.loads(invoke(exe,"--json"))["checkpoint"]
+        assert point["state"] == "reused" and point["automatic"] and point["session"] == before["session"]
         arg = 'a path with "quotes" and a trailing backslash\\'
         assert json.loads(invoke(exe,"run","-c","import sys,json;print(json.dumps(sys.argv[1:]))",arg,"")) == [arg,""]
         assert "Workspace" in invoke(exe,"tui",data="q\n")

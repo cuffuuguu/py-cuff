@@ -2,13 +2,17 @@
 
 [繁體中文](README.md) · English
 
-py-cuff is a Windows Python manager for developers and coding agents. Start a second ML project without installing another copy of PyTorch and its CUDA libraries. Install missing dependencies locally and keep conflicting versions in the project that needs them.
+> **Vibe coding needs a janitor.**
+
+Ask your coding agent to run `py-cuff` first. It backs up the project's Python environment before installing dependencies, tracks package changes and lets you roll them back.
+
+py-cuff manages Python environments across your Windows machine. A second ML project can reuse the PyTorch and CUDA libraries you already have. Missing packages and conflicting versions stay local to the project.
 
 **[Download the Windows x64 installer](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [Release notes](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
 
 Use the same interpreter from your terminal, editor and coding agent. The GUI and TUI find uv, venv and Conda environments across drives, compare Python, PyTorch and CUDA versions, and save package inventories before cleanup.
 
-This README covers the 0.2.0 source tree. If the latest installer is still 0.1.0, use the source instructions below for the new features.
+**0.2.1 adds automatic checkpoints, environment rollback and Sandbox.** On 0.2.0, run `py-cuff self-update` to upgrade. On 0.1.0, download and run the installer above once.
 
 ```powershell
 PS D:\work\caption> py-cuff
@@ -27,6 +31,52 @@ Setup adds `%LOCALAPPDATA%\Programs\py-cuff\bin` to your user PATH. The app incl
 To uninstall, close py-cuff and remove it from **Settings → Apps** in Windows. Your snapshots and environments stay on disk. A starter environment created with the bundled Python may need the app reinstalled or a different interpreter.
 
 Start with `py-cuff gui`. The local web app scans fixed drives on first launch, starting with E: if present. Use **Scan** to search a particular folder. If you prefer a terminal, run `py-cuff tui` and press **9** to scan. Switch languages in the top right of the GUI or press **L** in the terminal menu.
+
+## Review an agent's changes and keep or undo them
+
+Tell your agent to manage the project with py-cuff and run `py-cuff` at the project root first. It automatically backs up the project environment before installing dependencies. In a new project, the starting point is a lightweight `.venv` with access to shared packages.
+
+```powershell
+py-cuff
+# Let the agent install dependencies and run tests
+py-cuff diff
+py-cuff history
+```
+
+Repeated calls to `py-cuff`, `py-cuff sync` and `py-cuff run` keep the original checkpoint, even after a failed install. Run `py-cuff commit` to keep the result and release the backup. This does not commit to Git. To undo the work, preview with `py-cuff rollback`, close processes using the environment, then run `py-cuff rollback --apply`. Either choice ends the session. The next run creates a fresh backup.
+
+**Rollback replaces the entire project venv directory.** Keep models, outputs and source files outside it. Any files added inside after the checkpoint will disappear. Changes to project files such as `pyproject.toml`, `uv.lock` and requirements files are reported by name. Review their contents in Git. Unreverted requirements can reinstall packages on the next sync.
+
+- **Scope** — Each project keeps one compressed backup of a single local, unprotected `.venv` or `venv`. Its size depends on the local files. It excludes the external shared directory. Offline restore checks the backup, environment identity and shared package versions. If shared versions change, review the diff before deciding whether to accept the current state with `py-cuff commit`.
+- **Status** — `py-cuff --json` reports `checkpoint.state` as `created`, `reused` or `skipped`. Use `py-cuff diff --json` to inspect without starting a checkpoint. To label a session, optionally run `py-cuff begin --label Codex` before the first invocation.
+- **After work** — Even without a checkpoint, py-cuff compares package versions around runs and syncs. Use `py-cuff history --all`, the GUI operation log or J in the TUI. The journal retains 500 events per project. Sandbox changes are reported separately and excluded from persistent diffs. Restoring files requires a prior checkpoint.
+- **Attribution** — The session label comes from you. Changes detected between commands appear as `external`. The comparisons cannot identify the actor or see installs undone between observations. Size changes refer to logical file sizes, not physical disk usage. Keep the local `changes` directory private.
+
+## Try a script in a disposable environment
+
+For an existing uv project, try an extra dependency with `uv run --no-sync --with rich test.py`. To reuse the configured shared GPU environment from any folder, use Sandbox. It leaves the project's checkpoint untouched.
+
+Run these commands in your project directory. Repeat `--with` before the script, `-m` or `-c`. Arguments after the script name go to the script.
+
+```powershell
+py-cuff sandbox run test.py
+py-cuff sandbox run --with "rich>=13" --with httpx test.py --epochs 2
+py-cuff sandbox run --with pytest -m pytest -q
+py-cuff sandbox run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
+```
+
+Sandbox creates a temporary uv venv with access to packages and GPU libraries from the default shared venv. With no shared environment it starts empty. It skips the project's own `.venv` and dependency sync. Use `--with` for extra packages or different versions. uv installs only the required wheels.
+
+py-cuff cleans up the temporary environment on completion, script failure or install failure. The script's exit code reaches the caller. uv's download cache and files written by the script remain. To keep a dependency, declare it in your project and run `py-cuff`.
+
+**Only run trusted code.** Sandbox isolates Python dependencies. Scripts retain your account's file and network access. Forced termination or open Windows file handles may leave temporary files behind.
+
+### Protecting shared environments
+
+- The first `py-cuff run` in a new project prepares its own `.venv`. Ordinary project installs go there.
+- When linked directly to a shared venv, `py-cuff run` uses a temporary environment for scripts and rejects direct package changes. Run `py-cuff venv` to create a local environment for lasting changes.
+- The GUI and TUI block package changes to protected sources. Repeating the GPU upgrade verifies an existing protected runtime without reinstalling. Inspection, export and new shared builds remain available.
+- Windows permissions stay unchanged. Direct use of pip, uv or Python outside py-cuff can still change shared packages.
 
 ## Uninstalling a Python version
 

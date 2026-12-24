@@ -16,12 +16,15 @@ import records
 
 
 def _validate(ws, supplied):
+    from changes import has_checkpoint
     path = Path(supplied)
     if (not path.is_absolute() or path == path.parent or ".." in path.parts
             or str(path).startswith("\\\\") or any(c in str(path) for c in "*?")):
         raise ValueError("Specify an exact, absolute environment path.")
     if path.resolve(strict=True) != path or getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
         raise ValueError(f"Linked location: {path}")
+    if has_checkpoint(path):
+        raise ValueError("已有檢查點，請先 commit 或 rollback。")
     env = next((e for e in ws.data["envs"] if Path(e["path"]) == path), None)
     live = describe(path)
     if (not env or not live or env["kind"] != live["kind"] or live["id"] != env["id"]

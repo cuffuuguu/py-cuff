@@ -35,7 +35,7 @@ const parent=p=>p.slice(0,p.lastIndexOf('\\'))||p, base=p=>p.split('\\').pop();
 const fmt=t=>new Date(t*1000).toLocaleString('zh-TW',{hour12:false,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':(n/1024).toFixed(1)+' KiB';
 const drawer=$('#drawer'),modal=$('#modal');
-let retirement,union,records=[],activeRecord,sharedPython,rules='',doctor;
+let retirement,union,records=[],activeRecord,sharedPython,rules='',doctor,changeLog=[];
 let S,page='home',filter='all',q='',selected,pkgs=[],groups=[],jobs=[],gpu,pending,lastJob,scanActive=false,timer;
 const env=id=>S.envs.find(e=>e.id===id);
 const hit=(...a)=>a.join(' ').toLowerCase().includes(q.toLowerCase().trim());
@@ -127,7 +127,21 @@ function render(){
  }
  if(page==='dupes')html=duplicatePage();
  if(page==='jobs')html=jobs.filter(j=>hit(j.name,j.cmd,j.path)).map(j=>`<button class="line stretch" data-act="job" data-val="${j.id}"><div class="grow"><b>${esc(j.name)}　${fmt(j.time)}</b>${dim(j.path)}</div>${jobState(j)}${icon('arrow')}</button>`).join('')||blank('本次工作階段尚無符合的操作紀錄。');
+ if(page==='jobs')html=changeHistory()+'<h3>本次工作階段</h3>'+html;
  $('#list').innerHTML=html;
+}
+function changeHistory(){
+ const rows=changeLog.filter(e=>hit(e.project,e.action,e.label,...e.files,...e.packages.map(p=>p.name)));
+ const version=(value,shared)=>esc(value||'—')+(shared?' <small>已共用</small>':'');
+ return '<h3>環境變更紀錄<small>最近 50 筆 · 跨專案</small></h3>'+rows.map(e=>{
+  const title=e.action==='external'?'其他時段觀察到的變更':esc(e.action);
+  const details=e.packages.map(p=>'<div class="line"><b class="grow">'+esc(p.name)+'</b>'+
+   version(p.before,p.from_shared)+' → '+version(p.after,p.to_shared)+'</div>').join('');
+  return '<details class="change-row"><summary class="wrap"><b>'+esc(base(e.project))+' · '+title+'</b> '+
+   esc(e.label)+' · '+fmt(e.time)+' · '+e.packages.length+' 個套件'+
+   (e.exit_code?' <span class="warn">exit '+esc(String(e.exit_code))+'</span>':'')+
+   '</summary><div class="grow">'+dim(e.project)+details+e.files.map(f=>dim('* '+f)).join('')+'</div></details>';
+ }).join('');
 }
 async function go(next,keep=false){
  page=next;if(!keep){filter='all';q='';window.scrollTo(0,0)}
@@ -144,7 +158,7 @@ async function go(next,keep=false){
   const last=await api('auditStatus');
   if(last.token){lastAudit=last;auditToken=last.token;if(last.running)watchAudit().catch(fail)}
  }
- if(next==='jobs')jobs=await api('jobs');
+ if(next==='jobs')[jobs,changeLog]=await Promise.all([api('jobs'),api('changes')]);
  if(page===next)render();
 }
 

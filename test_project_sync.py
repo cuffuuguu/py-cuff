@@ -26,7 +26,7 @@ def wheel(folder, name, version, needs=""):
 
 
 @unittest.skipUnless(os.name == "nt" and operations.tool_path("uv", {}), "Needs Windows uv")
-class ProjectSyncTests(unittest.TestCase):
+class UvFixture(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -55,6 +55,8 @@ class ProjectSyncTests(unittest.TestCase):
     def command(self, *args):
         subprocess.run([self.uv, *args], cwd=self.project, check=True)
 
+
+class ProjectSyncTests(UvFixture):
     def test_reuse_missing_conflict_and_repeat(self):
         req = self.project / "requirements.txt"
         req.write_text("common>=1\nprivatepkg\n")

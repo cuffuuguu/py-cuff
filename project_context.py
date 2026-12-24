@@ -109,7 +109,6 @@ def _bootstrap(ws, root, *, allow_project=False):
 
 def shared_venv(ws, folder, *, automatic=False):
     """Create a new uv venv. Only imports are inherited, never project files or scripts."""
-    import subprocess
     from compatibility import deps
     from discovery import save
     from inventory import norm, packages
@@ -131,11 +130,6 @@ def shared_venv(ws, folder, *, automatic=False):
     if not source or source["kind"] != "venv" or source["issue"] or not source["version"]:
         raise ValueError("請先選擇有效的共用 venv。")
     parent = Path(source["path"])
-    site = parent / "Lib/site-packages"
-    if (not site.is_dir() or parent in root.parents or not parent.is_absolute()
-            or str(parent).startswith("\\\\") or any(c in str(parent) for c in ";\r\n")
-            or (site / "py-cuff-shared.pth").exists()):
-        raise ValueError("請先選擇有效的共用 venv。")
     installed = {norm(p["name"]): p["version"] for p in packages(source)}
     requirements, issues = ([], []) if automatic else deps(root, source["version"], installed)
     for req in requirements:
@@ -149,14 +143,36 @@ def shared_venv(ws, folder, *, automatic=False):
         raise ValueError("找不到 uv.exe，請在「路徑管理」指定位置。")
     if link:
         before_link(ws, root, "變更連結前")
+    child = create_layer(uv, target, source)
+    ws.known.add(str(target))
+    ws.refresh()
+    if link:
+        link["id"] = child["id"]
+        save("options.json", ws.options)
+    return dict(python=child["exe"], shared=str(parent), id=child["id"])
+
+
+def create_layer(uv, target, source=None):
+    """Create a uv environment without touching the workspace index or project links."""
+    import subprocess
+    import sys
+    if source:
+        parent = Path(source["path"])
+        site = parent / "Lib/site-packages"
+        if (source["kind"] != "venv" or source["issue"] or not site.is_dir()
+                or not parent.is_absolute() or parent in target.parents
+                or str(parent).startswith("\\\\") or any(c in str(parent) for c in ";\r\n")
+                or (site / "py-cuff-shared.pth").exists()):
+            raise ValueError("請先選擇有效的共用 venv。")
+    exe = source["exe"] if source else sys.executable
     # Reserve an empty directory so uv can never replace an existing venv.
     target.mkdir()
     variables = {k: v for k, v in os.environ.items()
                  if not k.upper().startswith(("UV_", "PYTHON", "VIRTUAL_ENV"))}
     try:
         subprocess.run([uv, "venv", "--offline", "--no-config", "--no-project", "--quiet",
-                        "--no-python-downloads", "--python", source["exe"], str(target)],
-                       cwd=parent, env=variables, check=True)
+                        "--no-python-downloads", "--python", exe, str(target)],
+                       cwd=Path(exe).parent, env=variables, check=True)
     except (OSError, subprocess.CalledProcessError):
         try:
             target.rmdir()  # only if still empty
@@ -167,13 +183,14 @@ def shared_venv(ws, folder, *, automatic=False):
     local = target / "Lib/site-packages"
     if (not child or child["issue"] or child["kind"] != "venv" or not local.is_dir()
             or local.resolve() != local
-            or child["version"].split(".")[:2] != source["version"].split(".")[:2]):
+            or (source and child["version"].split(".")[:2] != source["version"].split(".")[:2])):
         raise ValueError("環境已失效，請重新掃描。")
-    with (local / "py-cuff-shared.pth").open("x", encoding="utf-8") as f:
-        f.write(str(site) + "\n")
+    if source:
+        with (local / "py-cuff-shared.pth").open("x", encoding="utf-8") as f:
+            f.write(str(site) + "\n")
     # CUDA wheels look under sys.prefix. Make the parent's DLLs visible only
     # to this interpreter and its children, including direct IDE invocations.
-    bins = [str(p) for p in sorted((site / "nvidia").glob("*/bin*")) if p.is_dir()]
+    bins = [str(p) for p in sorted((site / "nvidia").glob("*/bin*")) if p.is_dir()] if source else []
     bins += [str(Path(p) / "x86_64") for p in bins if (Path(p) / "x86_64").is_dir()]
     if bins:
         with (local / "sitecustomize.py").open("x", encoding="utf-8") as f:
@@ -186,12 +203,7 @@ def shared_venv(ws, folder, *, automatic=False):
     for command, args in (("pip", "-m pip "), ("pip3", "-m pip "), ("python3", "")):
         with (target / "Scripts" / (command + ".cmd")).open("x", encoding="ascii") as f:
             f.write('@echo off\n"%~dp0python.exe" ' + args + '%*\n')
-    ws.known.add(str(target))
-    ws.refresh()
-    if link:
-        link["id"] = child["id"]
-        save("options.json", ws.options)
-    return dict(python=child["exe"], shared=str(parent), id=child["id"])
+    return child
 
 
 def resolve(folder=".", requested=None):

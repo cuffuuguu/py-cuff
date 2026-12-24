@@ -20,6 +20,21 @@ def dispatch(argv):
     parser.add_argument("--project", default=".", help="Project directory (default: current directory)")
     parser.add_argument("--json", action="store_true", help="Structured output for doctor, list or init")
     sub = parser.add_subparsers(dest="mode")
+    for mode, help_text in (("begin", "Back up a project venv before making changes"),
+                            ("diff", "Compare local packages with the checkpoint"),
+                            ("history", "Show recent changes, including sandbox experiments"),
+                            ("commit", "Keep the environment and release its backup"),
+                            ("rollback", "Preview restoring the entire project venv")):
+        cmd = sub.add_parser(mode, help=help_text)
+        cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+        cmd.add_argument("--project", default=argparse.SUPPRESS)
+        if mode == "begin":
+            cmd.add_argument("--label", default="", help="Session label, for example Codex")
+        elif mode == "rollback":
+            cmd.add_argument("--apply", action="store_true", help="Replace the entire venv with its backup")
+        elif mode == "history":
+            cmd.add_argument("--limit", type=int, default=30)
+            cmd.add_argument("--all", action="store_true", help="Show changes across projects")
     gui = sub.add_parser("gui", help="Open the graphical interface")
     gui.add_argument("--no-browser", action="store_true")
     gui.add_argument("--port", type=int, default=0)
@@ -61,6 +76,10 @@ def dispatch(argv):
     sub.add_parser("uninstall", help="Remove the per-user launchers")
     use = sub.add_parser("use", help="Link an existing environment to this project")
     use.add_argument("environment", help="Unique environment name, ID, folder or python.exe")
+    box = sub.add_parser("sandbox", help="Run trusted code with disposable uv dependencies",
+                         usage="py-cuff sandbox run [--with PACKAGE]... SCRIPT [ARGS ...]")
+    box.add_argument("command", choices=["run"])
+    box.add_argument("arguments", nargs=argparse.REMAINDER)
     run = sub.add_parser("run", help="Run project Python with the remaining arguments")
     run.add_argument("arguments", nargs=argparse.REMAINDER)
     # Keep CPython options such as -m and -c untouched.
@@ -76,7 +95,21 @@ def dispatch(argv):
         argv = [*argv[:first+1], "--", *argv[first+1:]]
     args = parser.parse_args(argv)
     mode = args.mode or "init"
-    if mode == "uninstall":
+    if mode in ("begin", "diff", "history", "commit", "rollback"):
+        import changes
+        limit = getattr(args, "limit", 30)
+        if not 1 <= limit <= 500:
+            parser.error("--limit must be between 1 and 500")
+        if getattr(args, "all", False):
+            result = dict(events=changes.recent(limit))
+        else:
+            result = changes.manage(args.project, mode, label=getattr(args, "label", ""),
+                                    apply=getattr(args, "apply", False), limit=limit)
+        if args.json:
+            emit_json(result)
+        else:
+            changes.display(result, t)
+    elif mode == "uninstall":
         from discovery import BUNDLED, ROOT
         if BUNDLED:
             subprocess.Popen([str(ROOT.parent / "Uninstall.exe")], cwd=Path.home())
@@ -84,24 +117,56 @@ def dispatch(argv):
         from install import configure
         configure(remove=True)
     elif mode in ("init", "sync"):
+        from changes import observe
         from project_sync import prepare
-        result = prepare(args.project)
+        with observe(args.project, mode):
+            result = prepare(args.project, checkpoint=True)
         if args.json:
             emit_json(result)
         else:
+            if result["checkpoint"]["state"] == "skipped":
+                print(t("此環境不支援自動檢查點。"), t(result["checkpoint"]["reason"]), file=sys.stderr)
             print(result["python"])
     elif mode == "venv":
+        from changes import ensure_checkpoint, observe
         from project_context import shared_venv
         from project_sync import register_packages
         from workspace import Workspace
-        result = shared_venv(Workspace(), args.project)
-        register_packages(Path(result["shared"]), Path(result["python"]).parent.parent)
+        with observe(args.project, mode):
+            result = shared_venv(Workspace(), args.project)
+            target = Path(result["python"]).parent.parent
+            register_packages(Path(result["shared"]), target)
+            result["checkpoint"] = ensure_checkpoint(target.parent, target)
         if args.json:
             emit_json(result)
         else:
             print(result["python"])
             print(t("共用套件來源"), result["shared"])
             print(t("專案套件優先。請用 py-cuff run -m pip install 安裝專案套件。"))
+    elif mode == "sandbox":
+        from sandbox import experiment
+        values = args.arguments
+        extras = []
+        while values and (values[0] == "--with" or values[0].startswith("--with=")):
+            item = values.pop(0)
+            if item == "--with" and not values:
+                box.error("--with requires a package")
+            extras.append(values.pop(0) if item == "--with" else item.partition("=")[2])
+        if values in (["--help"], ["-h"]):
+            box.print_help()
+            return
+        if values[:1] == ["--"]:
+            values = values[1:]
+        raise SystemExit(experiment(args.project, values, extras))
+    elif mode == "run":
+        from changes import observe
+        from sandbox import run_project
+        arguments = args.arguments
+        if arguments[:1] == ["--"]:
+            arguments = arguments[1:]
+        with observe(args.project, mode) as result:
+            result[0] = run_project(args.project, arguments)
+        raise SystemExit(result[0])
     elif mode == "gui":
         import py_cuff
         sys.argv[1:] = ["--port", str(args.port)] + (["--no-browser"] if args.no_browser else [])
@@ -230,13 +295,6 @@ def dispatch(argv):
     else:
         from project_context import resolve
         env, toolkit = resolve(args.project, getattr(args, "environment", None))
-        if mode == "run":
-            from gpu import session_env
-            arguments = args.arguments
-            if arguments[:1] == ["--"]:
-                arguments = arguments[1:]
-            raise SystemExit(subprocess.call([env["exe"], *arguments], env=session_env(env, toolkit),
-                                             cwd=Path(args.project).resolve()))
         if args.json:
             emit_json({"python":env["exe"], "id":env["id"], "toolkit":toolkit})
         else:

@@ -10,6 +10,7 @@ import threading
 import time
 import webbrowser
 import gpu
+import changes
 import interpreters
 import shared_env
 import records
@@ -24,7 +25,7 @@ from version import VERSION
 from language import ENGLISH, translate
 
 from discovery import CACHE, ROOT, load, save
-from inventory import packages
+from inventory import packages, require_writable
 from operations import build, LABELS, run
 from storage import duplicates, measure
 from workspace import Workspace
@@ -48,6 +49,8 @@ class App:
         runtime = action in ("runtime-install", "runtime-check")
         if not runtime:
             env = self.ws.environment(data["id"])
+            if action in ("install", "upgrade", "remove", "sync", "add", "drop", "bootstrap"):
+                require_writable(self.ws, env)
         if runtime:
             make_default = action == "runtime-install" and data.get("default") is True
             cmd = "py-cuff upgrade " + ("--check" if action == "runtime-check" else "--apply")
@@ -122,7 +125,13 @@ class App:
                         profiles = [p for p in self.ws.options.get("profiles", []) if p["id"] == env["id"]]
                         for profile in profiles or [dict(path=env["project"], toolkit="")]:
                             records.snapshot(env, profile["path"], profile["toolkit"], LABELS[action] + "前")
-                result = run(env, argv, output, action == "export")
+                if (action not in ("export", "check", "create") and env["kind"] == "venv"
+                        and Path(env["path"]).name.lower() in (".venv", "venv")):
+                    with changes.observe(Path(env["path"]).parent, "manager " + action):
+                        changes.ensure_checkpoint(Path(env["path"]).parent, env["path"])
+                        result = run(env, argv, output)
+                else:
+                    result = run(env, argv, output, action == "export")
                 if action == "export":
                     job.update(download=result, filename="environment.yml" if env["kind"] == "conda" else "requirements.txt")
                 if action == "create":
@@ -244,7 +253,10 @@ class App:
             project = data.get("project")
             if project and not any(p["path"] == project for p in ws.options.get("profiles", [])):
                 raise ValueError("請先儲存專案。")
-            gpu.terminal(ws.environment(data["id"]) if data.get("id") else None, data.get("toolkit"), project)
+            selected = ws.environment(data["id"]) if data.get("id") else None
+            if selected:
+                require_writable(ws, selected)
+            gpu.terminal(selected, data.get("toolkit"), project)
             return {}
         if name in ("profile", "unlink"):
             with ws.lock:
@@ -288,6 +300,8 @@ class App:
             return measure(ws.data["envs"], data["name"], data["version"])
         if name == "jobs":
             return self.jobs
+        if name == "changes":
+            return changes.recent()
         if name in ("preview", "run"):
             return self.launch(data, name == "preview")
         if name in ("pin", "tools"):

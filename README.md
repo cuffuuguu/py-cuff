@@ -2,13 +2,19 @@
 
 繁體中文 · [English](README.en.md)
 
-py-cuff 是給開發者和 AI 助手一起用的 Windows Python 管理器。開第二個模型專案時，已有的 PyTorch 和 CUDA 函式庫可以繼續用。新專案缺什麼就裝什麼，需要另一個版本時才在專案裡單獨安裝。
+> **Vibe coding needs a janitor.**
+>
+> Vibe Coding 時代需要一個清掃工。
+
+讓 AI 助手在專案裡先跑一次 `py-cuff`。它會在安裝依賴前自動備份專案的 Python 環境，記下套件變更。試完不滿意，就能回滾。
+
+py-cuff 把 Windows 上散落各處的 Python 環境放在一起管理。開第二個模型專案時，原有的 PyTorch 和 CUDA 函式庫可以繼續用。缺的套件和有版本衝突的依賴，裝在專案自己的環境裡。
 
 **[下載 Windows x64 安裝程式](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [發行說明](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
 
 在同一台電腦上，終端機、編輯器和 AI 助手可以用同一支 Python。GUI 和 TUI 也能查看散落各磁碟的 uv、venv、Conda 環境，比較 Python、PyTorch、CUDA 版本，清理前先留下套件清單。
 
-這份文件對應 0.2.0 原始碼。若最新安裝包仍是 0.1.0，請先依下方原始碼安裝方式使用新功能。
+**0.2.1 新增自動檢查點、環境回滾與 Sandbox。** 已使用 0.2.0 的話，可執行 `py-cuff self-update` 升級。0.1.0 使用者請下載上方安裝程式，手動升級一次。
 
 ```powershell
 PS D:\work\caption> py-cuff
@@ -27,6 +33,52 @@ PS D:\work\caption> py-cuff run -m pytest
 要移除程式，先關閉 py-cuff，再到 Windows「設定 → 應用程式」解除安裝。快照和環境會保留。若 starter 環境依賴內附的 Python，移除程式後需重新安裝或另選解譯器。
 
 第一次用，執行 `py-cuff gui`。它會在本機瀏覽器開啟管理頁面，掃描固定磁碟，先找 E 槽。只想查某個目錄，在「掃描環境」指定路徑。文字介面則用 `py-cuff tui`，按 **9** 掃描。圖形介面右上角和文字介面的 **L** 都能切換語言。
+
+## 讓 AI 改環境，事後決定留不留
+
+告訴助手「用 py-cuff 管理這個專案，先在專案根目錄跑 `py-cuff`」就可以了。第一次執行會在安裝依賴前自動備份專案環境。新專案會先建立能使用共用套件的輕量 `.venv`，回滾時會回到這個狀態。
+
+```powershell
+py-cuff
+# 讓助手安裝依賴、執行測試
+py-cuff diff
+py-cuff history
+```
+
+反覆執行 `py-cuff`、`py-cuff sync` 或 `py-cuff run` 都會沿用最初的檢查點，包括安裝失敗後重試。想保留成果就執行 `py-cuff commit`，這只會釋放備份，不會提交 Git。想撤銷時，先執行 `py-cuff rollback` 預覽，關閉使用該環境的程序後，執行 `py-cuff rollback --apply`。兩種操作都會結束這輪工作，下次執行會重新備份。
+
+**回滾會替換整個專案虛擬環境目錄。** 檢查點之後存在裡面的額外檔案也會消失，模型、輸出和原始碼請放在環境外。專案的 `pyproject.toml`、`uv.lock`、requirements 等檔案只列出哪些改過，內容請用 Git 檢查。若需求仍有改動，下次同步可能重新安裝那些套件。
+
+- **範圍**　每個專案同時保留一份壓縮備份，只支援單一、本機、未受保護的 `.venv` 或 `venv`。共用目錄不會複製。備份大小取決於專案本地檔案。回滾可離線執行，會檢查備份、環境身分和共用套件版本。若共用版本已改，先檢查差異，再決定是否用 `py-cuff commit` 接受現況。
+- **狀態**　`py-cuff --json` 的 `checkpoint.state` 顯示新建（`created`）、沿用（`reused`）或不支援（`skipped`）。只想查詢目前的檢查點，用 `py-cuff diff --json`。想指定工作標籤，仍可在第一次執行前用 `py-cuff begin --label Codex`。
+- **事後**　即使沒執行 begin，py-cuff 也會在執行與同步前後比對套件版本。用 `py-cuff history --all` 跨專案查詢，或到 GUI「操作紀錄」和 TUI 的 J 查看。每個專案保留最近 500 筆事件。Sandbox 的臨時變更會另外標示，不計入正式環境的差異。沒有檢查點就只能查紀錄。
+- **如何解讀**　`--label` 是你指定的工作標籤。兩次觀察間發生的變更標成 `external`，無法證明操作者身分，也看不到兩次比對間已撤銷的安裝。容量是環境檔案的邏輯大小差異，不代表實際磁碟占用。紀錄與備份存在本機資料目錄的 `changes` 下，請勿上傳。
+
+## 試跑腳本，用完就清掉環境
+
+已有完整 uv 專案，只想在它上面多試一個套件，可以直接用 `uv run --no-sync --with rich test.py`。若要在任意資料夾沿用全機指定的 GPU 環境，則用 Sandbox。它不建立正式專案檢查點。
+
+在專案目錄執行以下指令。可重複指定 `--with`，放在腳本名稱、`-m` 或 `-c` 之前。腳本後面的參數會原樣傳給程式。
+
+```powershell
+py-cuff sandbox run test.py
+py-cuff sandbox run --with "rich>=13" --with httpx test.py --epochs 2
+py-cuff sandbox run --with pytest -m pytest -q
+py-cuff sandbox run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
+```
+
+Sandbox 用 uv 建立一次性 venv，沿用預設共用環境的套件與 GPU 函式庫。若還沒選共用環境，就從空白 venv 開始。它不會自動載入專案的 `.venv` 或同步專案依賴。用 `--with` 指定要試裝的套件或不同版本，uv 只安裝需要的 wheel。
+
+正常結束、腳本報錯或安裝失敗時，py-cuff 都會清理暫存環境。腳本的結束碼會傳回終端機。uv 下載快取與腳本輸出的檔案會保留。要把實驗結果留給專案，請在依賴清單中加入需要的套件，再執行 `py-cuff`。
+
+**只執行你信任的程式。** 這裡隔離的是 Python 套件。腳本仍能存取目前帳號可讀寫的檔案和網路。強制終止程序或遇到 Windows 檔案鎖定時可能留下暫存檔。
+
+### 共用環境保護
+
+- 在新專案第一次執行 `py-cuff run` 會先準備專案 `.venv`。一般專案安裝會留在這裡。
+- 如果專案直接連到共用 venv，`py-cuff run` 會透過暫存環境執行腳本，並拒絕直接修改共用來源的套件指令。要保留這個專案的額外套件，先執行 `py-cuff venv` 建立專案自己的環境。
+- GUI 和 TUI 會擋下對受保護來源的套件變更。已受保護的 GPU 環境再次執行升級時只做驗證。仍可查看套件、匯出清單、建立新的共用環境。
+- py-cuff 沒有變更 Windows 存取權限。從外部直接執行 pip、uv 或 Python，仍然可能改動共用來源。
 
 ## 刪除不用的 Python 版本
 

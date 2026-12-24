@@ -130,8 +130,13 @@ def verify(output):
 
 def upgrade(ws, output, make_default=False):
     from discovery import load, save
+    from inventory import protected_source
     from records import snapshot
-    provision(output, ws.options.get("tools", {}))
+    existing = describe(ENV)
+    if existing and protected_source(existing, ws.options, ws.known):
+        output("Verifying the protected GPU environment without reinstalling packages.\n")
+    else:
+        provision(output, ws.options.get("tools", {}))
     result = verify(output)
     with ws.lock:
         ws.known.update((str(PY.parent), str(ENV)))

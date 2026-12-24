@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 from compatibility import deps
 from discovery import ROOT, key, save
-from inventory import describe, norm, packages, shared_source
+from inventory import describe, norm, packages, require_writable, shared_source
 from operations import tool_path
 from project_context import _bootstrap, locate, resolve, shared_venv
 from workspace import Workspace
@@ -125,8 +125,9 @@ def _existing(root):
     return dict(python=env["exe"], id=env["id"], toolkit=toolkit, mode="existing")
 
 
-def prepare(folder):
+def prepare(folder, *, setup_only=False, checkpoint=False):
     """The no-argument CLI opts in new projects, never adopts unrelated venvs."""
+    from changes import ensure_checkpoint
     ws = Workspace()
     profiles = ws.options.get("profiles", [])
     root = locate(folder, profiles)
@@ -137,7 +138,12 @@ def prepare(folder):
     if ((link and (not parent or link["id"] != (describe(target) or {}).get("id")))
             or any((root / n / "pyvenv.cfg").is_file() for n in ("env", ".env", "venv"))
             or (existing and not parent)):
-        return _existing(root)
+        result = _existing(root)
+        if checkpoint:
+            exe = Path(result["python"])
+            selected = exe.parent.parent if exe.parent.name.lower() == "scripts" else exe.parent
+            result["checkpoint"] = ensure_checkpoint(root, selected, allow_skip=True)
+        return result
     if root in (root.parent, Path.home(), ROOT) or (root / "pyvenv.cfg").exists():
         raise ValueError("請指定已存在的專案資料夾。")
     uv = tool_path("uv", ws.options.get("tools", {}))
@@ -160,7 +166,7 @@ def prepare(folder):
     # Parse constraints with the same strict grammar before passing the file to uv.
     if (root / "constraints.txt").is_file():
         _, issues = deps(root, source["version"])
-    if issues:
+    if issues and not setup_only:
         raise ValueError("此專案需保留獨立環境：" + "、".join(issues[:8]))
     if (root / "uv.lock").exists() and not (root / "pyproject.toml").is_file():
         raise ValueError("找不到 pyproject.toml")
@@ -170,7 +176,16 @@ def prepare(folder):
     if (not child or child["issue"] or child["kind"] != "venv"
             or child["version"].split(".")[:2] != source["version"].split(".")[:2]):
         raise ValueError("環境已失效，請重新掃描。")
+    require_writable(ws, child)
+    # Existing registrations may change during refresh. New projects need
+    # their working shared layer in the backup, before any project installs.
+    result = dict(python=child["exe"], id=child["id"], toolkit=(link or {}).get("toolkit", ""),
+                  shared=str(parent), mode="shared")
+    if checkpoint and existing:
+        result["checkpoint"] = ensure_checkpoint(root, target)
     register_packages(parent, target)
-    _install(uv, root, child, requirements)
-    return dict(python=child["exe"], id=child["id"], toolkit=(link or {}).get("toolkit", ""),
-                shared=str(parent), mode="shared", local=packages(child))
+    if checkpoint and not existing:
+        result["checkpoint"] = ensure_checkpoint(root, target)
+    if not setup_only:
+        _install(uv, root, child, requirements)
+    return dict(result, local=packages(child))

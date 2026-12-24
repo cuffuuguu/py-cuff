@@ -442,3 +442,38 @@ Python 使用情況|Python usage
 此環境正在共用套件，請保留。|Keep this environment while its packages are shared.
 請檢查專案套件登錄檔：|Check the local distribution record at
 找不到 pyproject.toml|Missing pyproject.toml
+共用環境受保護。請在專案 .venv 安裝套件，或使用 py-cuff sandbox run。|The shared environment is protected. Install into a project .venv or use py-cuff sandbox run.
+請勿將套件安裝到其他環境。|Cannot redirect installation outside the selected environment.
+--with 請使用套件名稱與版本條件。|Use a package name and optional version constraints with --with.
+專案紀錄不符。|Project journal mismatch.
+此專案有其他操作進行中。|Another operation is running in this project.
+僅支援單一專案 .venv 或 venv。|Select a project with a single .venv or venv.
+環境已被替換，拒絕覆寫。|The environment has been replaced. Refusing to overwrite it.
+環境使用中、失效或受保護。|The environment is active, invalid or protected.
+專案連結不符，請先檢查。|Check the project link before continuing.
+環境內含連結或其他專案，無法安全回滾。|Cannot safely restore an environment with links or nested projects.
+無法備份特殊檔案。|Cannot back up special files.
+備份驗證失敗。|Backup verification failed.
+請使用 100 字以內的單行標籤。|Use a single-line label of up to 100 characters.
+已有檢查點，請先 commit 或 rollback。|An active checkpoint exists. Use commit or rollback first.
+找不到檢查點，請先執行 py-cuff begin。|No checkpoint. Run py-cuff begin first.
+共用套件已變更，無法完整還原。|Shared packages changed. A full restore is not possible.
+尚無環境變更紀錄。|No changes recorded yet.
+已建立本機檢查點。|Created a local checkpoint.
+沒有檢查點，僅顯示最近一次觀察到的變更。|No active checkpoint. Showing the last observed change.
+新增套件|Added
+已移除套件數|Removed
+回滾前 → 回滾後|Before rollback → After rollback
+環境內新增的檔案也會移除，請先移出個人檔案。|New files inside this environment will also be removed. Move personal files out first.
+版本或來源變更|Changed version or source
+專案環境檔案大小變化|Change in logical venv size
+專案依賴檔只追蹤變動，回滾不會覆寫。|Dependency files are tracked but never overwritten by rollback.
+僅預覽。加上 --apply 將整個環境目錄還原到檢查點。|Preview only. Add --apply to replace the entire environment with its checkpoint.
+已回滾專案環境。|Project environment restored.
+已保留變更並釋放檢查點。|Changes kept and backup released.
+未發現套件或依賴檔變更。|No package or dependency file changes detected.
+本次工作階段|Current session
+環境變更紀錄|Environment changes
+最近 50 筆 · 跨專案|Latest 50 across projects
+其他時段觀察到的變更|Changes observed between runs
+此環境不支援自動檢查點。|Automatic checkpoint unavailable.

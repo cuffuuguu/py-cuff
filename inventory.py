@@ -129,6 +129,26 @@ def shared_in_use(ws, path):
     return any(shared_source(e["path"]) == path for e in ws.data["envs"] if e["kind"] == "venv")
 
 
+PROTECTED_SOURCE = "共用環境受保護。請在專案 .venv 安裝套件，或使用 py-cuff sandbox run。"
+
+
+def protected_source(env, options, paths):
+    """Protect current and previous sources even after switching the default."""
+    path = Path(env["path"]).resolve()
+    ident = environment_id(path)
+    if ident in (options.get("shared"), options.get("aiRuntime", {}).get("id")):
+        return True
+    if sum(p["id"] == ident for p in options.get("profiles", [])) > 1:
+        return True
+    return any(shared_source(p) == path for p in paths)
+
+
+def require_writable(ws, env):
+    paths = (e["path"] for e in ws.data["envs"] if e["kind"] == "venv")
+    if protected_source(env, ws.options, paths):
+        raise ValueError(PROTECTED_SOURCE)
+
+
 def describe(folder):
     p = Path(folder)
     if BUNDLED and p == Path(sys.base_prefix):

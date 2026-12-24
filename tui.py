@@ -352,6 +352,8 @@ class Terminal:
                 print(self.ws.environment(item["id"])["path"], self.t(item["reason"] or "可進一步檢查"), item.get("target", ""))
             self.wait()
         elif key == "j":
+            import changes
+            changes.display({"events":self.api("changes", {})}, self.t)
             for job in self.app.jobs:
                 print(self.t(job["name"]), job["state"], job["cmd"], job["log"])
             self.wait()

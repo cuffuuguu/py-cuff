@@ -117,12 +117,19 @@ def build(env, data, tools=None):
             (["--upgrade"] if action == "upgrade" else []) + [name + ("==" + version if version else "")])
 
 
-def run(env, argv, on_output, export=False):
-    variables = dict(os.environ)
+def package_env(variables):
+    """Do not inherit an installation destination from another shell or project."""
+    variables = dict(variables)
     for k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "PIP_TARGET", "PIP_PREFIX",
               "PIP_USER", "PIP_ROOT", "PIP_PYTHON", "PIP_REQUIREMENT", "PIP_CONSTRAINT",
-              "UV_PROJECT", "UV_TARGET", "UV_PREFIX", "UV_PROJECT_ENVIRONMENT"):
+              "UV_PROJECT", "UV_TARGET", "UV_PREFIX", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON",
+              "UV_DIRECTORY", "UV_SYSTEM_PYTHON", "UV_ACTIVE", "PYTHONUSERBASE"):
         variables.pop(k, None)
+    return variables
+
+
+def run(env, argv, on_output, export=False):
+    variables = package_env(os.environ)
     variables.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
     if "--project" in argv:
         variables["UV_PROJECT_ENVIRONMENT"] = env["path"]

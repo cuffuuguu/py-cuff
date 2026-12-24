@@ -28,7 +28,10 @@ def _inventory(env):
 
 
 def _plan(ws, env):
+    from changes import has_checkpoint
     path, project = Path(env["path"]), Path(env["project"])
+    if has_checkpoint(path):
+        raise ValueError("已有檢查點，請先 commit 或 rollback。")
     if (env["kind"] != "venv" or env["current"] or env["id"] == ws.options.get("shared")
             or path.name.lower() not in (".venv", "venv") or project != path.parent
             or path == Path.cwd() or path in Path.cwd().parents or path in Path(sys.executable).parents):
