@@ -43,6 +43,17 @@ Omit `--default` to install alongside other environments without changing the de
 
 ### Check for updates
 
+Starting with v0.2.0, py-cuff checks its own stable GitHub Releases. Click **Update now** on the home page, press **V → U** in the TUI, or use the CLI.
+
+```powershell
+py-cuff self-update --check
+py-cuff self-update
+```
+
+The first command checks only. The second applies the update. Close other py-cuff windows and finish package operations first. The installed app verifies both the GitHub SHA-256 digest and the checksum file, tests the staged version, then swaps the program files. The GUI restarts on the same local port. Settings, project links, inventories, snapshots and Python environments stay in place.
+
+For v0.1.0, run the newer installer manually once. On a first install over a registered source launcher, the installer copies JSON records only if no installed state directory exists. Source checkouts update only by fast-forwarding a clean main branch from the official repository.
+
 Run `py-cuff updates` for a fresh check or `py-cuff updates --cached` to read the last result offline. Open **CUDA** in the GUI or press **V** in the TUI. While in use, these interfaces check at most once every 24 hours automatically. No scheduled task runs after exit. Use `py-cuff updates --auto off` to disable checks and `--auto on` to enable them again.
 
 The table compares the managed GPU environment with Python.org, PyPI and the official PyTorch wheel index. A new PyTorch release can precede its Windows wheel for your Python and CUDA combination, so they have separate rows. Checks send no project paths or package inventories and install nothing. Use `py-cuff upgrade --check` for local GPU tests and `py-cuff updates` for new releases.

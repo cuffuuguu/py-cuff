@@ -354,7 +354,7 @@ class Tests(unittest.TestCase):
             checker.start()
             thread.assert_not_called()
             updates.set_auto(True)
-            discovery.save(updates.CACHE, {"time":199990})
+            discovery.save(updates.CACHE, {"time":199990, "sources":{"app":{}}})
             checker.start()
             thread.assert_not_called()
             discovery.save(updates.CACHE, {"time":200000-updates.INTERVAL})
@@ -478,6 +478,7 @@ class Tests(unittest.TestCase):
         self.ws.options["shared"] = inventory.describe(self.b)["id"]
         app = App.__new__(App)
         app.ws = self.ws
+        app.updating = False
         app.api("useShared", dict(id=self.e["id"], path=str(self.p)))
         latest = app.api("records", {})[0]
         options = app.api("restore", latest)

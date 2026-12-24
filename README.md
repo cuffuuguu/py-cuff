@@ -43,6 +43,17 @@ PyTorch 要求的 CUDA 執行階段是 13.5.0，所以編譯用的 Toolkit 13.5.
 
 ### 檢查更新
 
+從 v0.2.0 起，py-cuff 也會檢查自己的 GitHub 正式版。首頁出現新版時按「立即更新」，或在文字介面按 **V → U**。也可以在終端機執行以下指令。
+
+```powershell
+py-cuff self-update --check
+py-cuff self-update
+```
+
+第一行只查版本，第二行才會套用更新。請先結束其他 py-cuff 視窗和套件操作。安裝版會核對 GitHub 的 SHA-256 與校驗檔，在獨立目錄驗證新版，再替換程式並重新開啟管理頁面。設定、環境索引、專案連結與快照保留在原處。更新工具本身不會升級 Python、PyTorch 或 CUDA。
+
+v0.1.0 沒有自我更新，第一次請手動執行新版安裝程式。若從已註冊的原始碼版轉到安裝版，安裝程式只會在安裝版還沒有資料目錄時複製 JSON 紀錄。原始碼版的自我更新只允許官方儲存庫的乾淨 main 分支快轉，不會重設本機提交。
+
 執行 `py-cuff updates` 立即查詢，或用 `py-cuff updates --cached` 離線看上次結果。GUI 在「CUDA 管理」顯示版本表，TUI 按 **V**。這兩個介面預設在使用期間每 24 小時自動查一次，關掉程式就不會再查。用 `py-cuff updates --auto off` 關閉，用 `--auto on` 恢復。
 
 版本表比較 py-cuff 管理的 GPU 環境與 Python.org、PyPI 和 PyTorch 官方索引。PyTorch 一般發行版和符合目前 Python、CUDA 的 Windows wheel 分兩列顯示，因為上架時間可能不同。查詢不會上傳專案路徑或套件清單，也不會安裝任何東西。`py-cuff upgrade --check` 是本機運算測試；要查新版請用 `updates`。

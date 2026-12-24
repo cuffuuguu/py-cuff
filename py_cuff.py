@@ -18,6 +18,8 @@ import research
 import storage
 import runtime_upgrade
 import updates
+import self_update
+from version import VERSION
 from language import ENGLISH, translate
 
 from discovery import CACHE, ROOT, load, save
@@ -34,6 +36,9 @@ class App:
         self.audit = {}
         self.audit_stop = threading.Event()
         self.checker = updates.Checker()
+        self.updating = False
+        self.port = 0
+        self.restart = None
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
 
@@ -74,7 +79,7 @@ class App:
         if data.get("cmd") != cmd:
             raise ValueError("指令已變更，請重新預覽。")
         with self.lock:
-            if self.jobs and self.jobs[0]["state"] == "running":
+            if self.updating or (self.jobs and self.jobs[0]["state"] == "running"):
                 raise ValueError("請等待目前的操作完成。")
             job = dict(id=secrets.token_hex(6), name=label, path=path,
                        cmd=cmd, state="running", log="", time=int(time.time()))
@@ -117,6 +122,25 @@ class App:
     def api(self, name, data):
         self.last_seen = time.monotonic()
         ws = self.ws
+        if name == "self-update":
+            expected = data.get("version")
+            if self_update.number(expected) <= self_update.number(VERSION):
+                raise ValueError("沒有可用的新版。")
+            with self.lock, ws.lock:
+                if (self.updating or self.checker.running or ws.status.get("active") or self.audit.get("running")
+                        or any(j["state"] == "running" for j in self.jobs)):
+                    raise ValueError("請等待目前的操作完成。")
+                self.updating = True
+            try:
+                result = self_update.apply(expected, self.port)
+                if result["state"] == "current":
+                    self.updating = False
+                return result
+            except Exception:
+                self.updating = False
+                raise
+        if self.updating and name != "status":
+            raise ValueError("正在套用更新，請稍後重新開啟 py-cuff。")
         if name != "status":
             with ws.lock:
                 ws.options.update(load("options.json", {}))
@@ -318,6 +342,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
+        if self.path == "/version" and self.headers.get("Host") == self.server.host:
+            return self.reply(dict(version=VERSION, updating=self.server.app.updating))
         files = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                  "/lab.js": ("lab.js", "text/javascript"),
                  "/style.css": ("style.css", "text/css"), "/art.svg": ("art.svg", "image/svg+xml"),
@@ -345,7 +371,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.app.ws.options.get("lang") == "en":
                 message = translate(message)
             return self.reply(dict(error=message), status=400)
-        self.reply(value)
+        try:
+            self.reply(value)
+        finally:
+            if self.path == "/api/self-update" and value["state"] in ("restarting", "updated"):
+                self.server.app.restart = value["state"]
 
 
 def main():
@@ -355,6 +385,7 @@ def main():
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.app = app = App()
+        app.port = server.server_port
         server.token = secrets.token_urlsafe()
         server.host = "127.0.0.1:%d" % server.server_port
         url = "http://" + server.host + "/"
@@ -366,9 +397,16 @@ def main():
         server.timeout = 2
         while True:
             server.handle_request()
-            if (not args.no_browser and time.monotonic() - app.last_seen > 150
-                    and not app.ws.status.get("active") and not any(j["state"] == "running" for j in app.jobs)):
+            if app.restart:
                 break
+            if (not args.no_browser and time.monotonic() - app.last_seen > 150
+                    and not app.updating and not app.ws.status.get("active")
+                    and not any(j["state"] == "running" for j in app.jobs)):
+                break
+    if app.restart == "updated":
+        # A clean source checkout was fast-forwarded. Reload its Python modules.
+        os.execv(sys.executable, [sys.executable, "-E", "-s", str(ROOT / "py_cuff.py"),
+                                  "--no-browser", "--port", str(app.port)])
 
 
 if __name__ == "__main__":

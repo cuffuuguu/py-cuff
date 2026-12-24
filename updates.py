@@ -8,6 +8,8 @@ from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 import runtime_upgrade as runtime
+import self_update
+from version import VERSION
 from discovery import load, save
 from inventory import describe, packages
 
@@ -21,6 +23,7 @@ SOURCES = {
               f"https://download.pytorch.org/whl/{runtime.BACKEND}/torch/", runtime.TORCH),
     "python": ("Python", "https://www.python.org/downloads/windows/", runtime.PYTHON),
     "cuda": ("CUDA Toolkit", "https://pypi.org/pypi/cuda-toolkit/json", runtime.CUDA),
+    "app": ("py-cuff", self_update.API, VERSION),
 }
 
 
@@ -49,6 +52,8 @@ def parse(name, body):
 
 
 def fetch(name):
+    if name == "app":
+        return self_update.latest()[0]
     url = SOURCES[name][1]
     request = Request(url, headers={"User-Agent": "py-cuff release checker"})
     with urlopen(request, timeout=10) as response:
@@ -66,7 +71,7 @@ def installed():
         torch = next((p["version"] for p in packages(env) if p["name"] == "torch"), "")
     version, _, build = torch.partition("+")
     kit = (runtime.TOOLS / f"cuda_toolkit-{runtime.CUDA}.dist-info/METADATA").is_file()
-    return dict(python=env["version"] if env and not env["issue"] else "",
+    return dict(app=VERSION, python=env["version"] if env and not env["issue"] else "",
                 torch=version, wheel=version if build == runtime.BACKEND else "",
                 cuda=runtime.CUDA if kit and (runtime.KIT / "bin/nvcc.exe").is_file() else "")
 
@@ -89,7 +94,7 @@ def _query(name):
 def check():
     previous = load(CACHE, {}).get("sources", {})
     entries = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         for name, value in zip(SOURCES, pool.map(_query, SOURCES)):
             url = SOURCES[name][1]
             prior = previous.get(name, {})
@@ -111,13 +116,16 @@ def report(busy=False):
         if entry.get("url") != url:
             entry = {}
         latest = entry.get("latest", "")
-        local = current[name]
+        local = current.get(name, "")
         status = "pending"
         if entry.get("stale") or (latest and time.time() - entry.get("checked", 0) >= INTERVAL):
             status = "unavailable"
         elif latest:
             try:
-                status = "new" if _number(latest) > _number(local or pin) else ("current" if local else "absent")
+                if name == "app" and _number(latest) < _number(VERSION):
+                    status = "ahead"
+                else:
+                    status = "new" if _number(latest) > _number(local or pin) else ("current" if local else "absent")
             except (TypeError, ValueError):
                 status = "unavailable"
         rows.append(dict(name=name, label=label, installed=local, pinned=pin, latest=latest,
@@ -139,8 +147,9 @@ class Checker:
             if not manual:
                 if time.time() < self.retry_after or not auto_enabled():
                     return
-                age = time.time() - load(CACHE, {}).get("time", 0)
-                if 0 <= age < INTERVAL:
+                cached = load(CACHE, {})
+                age = time.time() - cached.get("time", 0)
+                if 0 <= age < INTERVAL and "app" in cached.get("sources", {}):
                     return
             self.running = True
 
@@ -159,10 +168,12 @@ def display(data, t):
     print(t("自動檢查更新"), t("已開啟" if data["auto"] else "已關閉"))
     if data["checking"]:
         print(t("正在檢查更新"))
-    labels = {"unavailable":"查詢失敗", "pending":"尚未檢查", "new":"有新版本",
+    labels = {"unavailable":"查詢失敗", "pending":"尚未檢查", "new":"有新版本", "ahead":"本機版本較新",
               "current":"已是最新版", "absent":"尚未安裝"}
     for row in data["rows"]:
         stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(row["checked"])) if row["checked"] else "—"
         print(f"{row['label']:32} {row['installed'] or '—':10} → {row['latest'] or '—':10} "
               f"{t(labels[row['status']])}   {stamp}")
-    print(t("只通知版本差異。安裝仍使用已測試的固定版本。"))
+    if "py-cuff" in data["available"]:
+        print("py-cuff self-update")
+    print(t("自動檢查不會安裝更新。"))

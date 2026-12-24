@@ -1,7 +1,8 @@
 'use strict';
 
-let releaseInfo, releaseTimer, releaseRequest=0;
+let releaseInfo, releaseTimer, releaseRequest=0, updatingApp=false;
 async function refreshReleases(options={}){
+ if(updatingApp)return;
  const request=++releaseRequest;
  clearTimeout(releaseTimer);
  const info=await api('updates',options);
@@ -13,19 +14,52 @@ async function refreshReleases(options={}){
 function drawReleases(){
  const area=$('#releases'),r=releaseInfo;
  if(!r){area.innerHTML='';return}
+ const app=r.rows.find(x=>x.name==='app');
+ const canUpdate=app?.status==='new'&&!r.checking;
+ const notice=canUpdate?`<div class="line appUpdate"><div class="grow"><b>py-cuff ${esc(app.latest)}</b>
+ <small>保留設定、專案連結與環境快照</small></div>
+ <a href="https://github.com/cuffuuguu/py-cuff/releases/latest" target="_blank" rel="noreferrer">發行說明</a>
+ ${btn('selfUpdate','立即更新','down',app.latest,'primary')}</div>`:'';
  if(page!=='cuda'){
-  area.innerHTML=page==='home'&&r.available.length?
-   `<div class="line"><div class="grow"><b>有新版本</b>　${esc(r.available.join(' · '))}</div>${btn('page','檢視','arrow','cuda')}</div>`:'';
+  const others=r.available.filter(x=>x!=='py-cuff');
+  area.innerHTML=notice+(page==='home'&&others.length?
+   `<div class="line"><div class="grow"><b>有新版本</b>　${esc(others.join(' · '))}</div>${btn('page','檢視','arrow','cuda')}</div>`:'');
   return;
  }
- const labels={new:'有新版本',current:'已是最新版',unavailable:'查詢失敗',absent:'尚未安裝',pending:'尚未檢查'};
+ const labels={new:'有新版本',current:'已是最新版',ahead:'本機版本較新',unavailable:'查詢失敗',absent:'尚未安裝',pending:'尚未檢查'};
  const rows=r.rows.map(x=>`<div class="line"><div class="grow"><b>${esc(x.label)}</b><small>${x.checked?fmt(x.checked):'—'}</small></div>
   <span>${esc(x.installed||'—')} → ${esc(x.latest||'—')}</span>
   <span class="badge ${x.status==='new'?'soft':x.status==='unavailable'?'failed':'muted'}">${labels[x.status]}</span></div>`).join('');
- area.innerHTML=`<div class="line"><div class="grow"><b>檢查更新</b><small>已安裝 → 上游穩定版</small></div>
+ area.innerHTML=notice+`<div class="line"><div class="grow"><b>檢查更新</b><small>已安裝 → 上游穩定版</small></div>
  ${btn('updateAuto',r.auto?'自動檢查：開':'自動檢查：關','','',r.auto?'soft':'')}
  ${r.checking?'<span>正在檢查更新</span>':btn('updateNow','立即檢查','reload')}</div>
- ${rows}<div class="releaseNote">只通知版本差異。安裝仍使用已測試的固定版本。</div>`;
+ ${rows}<div class="releaseNote">自動檢查不會安裝更新。</div>`;
+}
+
+async function installRelease(version){
+ if(updatingApp)return;
+ updatingApp=true;
+ clearTimeout(releaseTimer);
+ try{
+  openDlg(modal,'更新 py-cuff',blank('正在下載並驗證 GitHub Release…'));
+  const result=await api('self-update',{version});
+  if(result.state==='current'){
+   updatingApp=false;modal.close();await refreshReleases({refresh:true});return;
+  }
+  openDlg(modal,'更新 py-cuff',blank('正在重新啟動，完成後將自動載入新版。'));
+  for(let i=0;i<120;i++){
+   await new Promise(resolve=>setTimeout(resolve,1000));
+   try{
+    const reply=await fetch('/version',{cache:'no-store'});
+    if(!reply.ok)continue;
+    const next=await reply.json();
+    if(next.updating)continue;
+    if(next.version===version){location.reload();return}
+    break;
+   }catch{/* The local server is being replaced. */}
+  }
+  throw Error('未能確認新版啟動。請關閉其他 py-cuff 視窗後重新開啟。');
+ }catch(e){updatingApp=false;openDlg(modal,'更新 py-cuff',blank(e.message));}
 }
 
 // Only metadata is read until the user explicitly requests a byte comparison or build.

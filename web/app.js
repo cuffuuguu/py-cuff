@@ -232,6 +232,7 @@ async function measure(index){
 async function action(a,v,el){
  switch(a){
  case 'updateNow':return refreshReleases({refresh:true});
+ case 'selfUpdate':return installRelease(v);
  case 'updateAuto':return refreshReleases({auto:!releaseInfo.auto});
  case 'language':
   english=(await api('language',{lang:english?'zh':'en'}))==='en';
@@ -398,7 +399,7 @@ async function start(){
  refreshReleases().catch(fail);
  setInterval(()=>refreshReleases().catch(fail), 3600000);
  async function tick(){
-  try{await poll()}catch(e){toast('連線中斷，請確認 py-cuff 仍在執行。')}
+  try{if(!updatingApp)await poll()}catch(e){if(!updatingApp)toast('連線中斷，請確認 py-cuff 仍在執行。')}
   setTimeout(tick,scanActive||$('#modal .running')||page==='jobs'?1200:6500);
  }
  tick();

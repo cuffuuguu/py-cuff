@@ -34,10 +34,13 @@ def dispatch(argv):
     purge = sub.add_parser("purge", help="Archive inventories and permanently remove specific old environments")
     purge.add_argument("paths", nargs="+", help="Exact absolute project venv or named Conda child paths")
     purge.add_argument("--apply", action="store_true", help="Permanently delete these environment folders after verification, without the Recycle Bin")
-    updates = sub.add_parser("updates", help="Check Python, PyTorch and CUDA releases without installing")
+    updates = sub.add_parser("updates", help="Check py-cuff, Python, PyTorch and CUDA releases without installing")
     updates.add_argument("--auto", choices=["on", "off"], help="Set automatic checks in the GUI and TUI")
     updates.add_argument("--cached", action="store_true", help="Read the last check offline")
     updates.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    self_cmd = sub.add_parser("self-update", help="Update py-cuff itself from the latest stable GitHub Release")
+    self_cmd.add_argument("--check", action="store_true", help="Check GitHub without installing")
+    self_cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     upgrade = sub.add_parser("upgrade", help="Preview a side-by-side Python, CUDA and GPU PyTorch release")
     mode_group = upgrade.add_mutually_exclusive_group()
     mode_group.add_argument("--apply", action="store_true", help="Install and verify the pinned release")
@@ -77,6 +80,21 @@ def dispatch(argv):
     elif mode == "tui":
         from tui import Terminal
         Terminal().main()
+    elif mode == "self-update":
+        import self_update
+        if args.check:
+            latest, _ = self_update.latest()
+            upstream, here = self_update.number(latest), self_update.number(VERSION)
+            result = dict(version=latest, state="available" if upstream > here else
+                          "ahead" if upstream < here else "current")
+        else:
+            result = self_update.apply()
+        if args.json:
+            emit_json(dict(result, installed=VERSION))
+        else:
+            print(f"py-cuff {VERSION} / GitHub {result['version']} / {result['state']}")
+            if result["state"] == "restarting":
+                print(t("正在套用更新，請稍後重新開啟 py-cuff。"))
     elif mode == "updates":
         import updates
         if args.auto:

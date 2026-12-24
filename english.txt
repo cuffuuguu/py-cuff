@@ -324,6 +324,17 @@ uv 快取與安裝位置|uv cache and environment
 尚未安裝|Not installed
 只通知版本差異。安裝仍使用已測試的固定版本。|Notifications only. Installation uses the tested, pinned versions.
 檢查更新|Check for updates
+本機版本較新|Local version is newer
+更新 py-cuff|Update py-cuff
+保留設定、專案連結與環境快照|Keeps settings, project links and snapshots
+立即更新|Update now
+發行說明|Release notes
+自動檢查不會安裝更新。|Automatic checks never install updates.
+正在下載並驗證 GitHub Release…|Downloading and verifying the GitHub release…
+正在重新啟動，完成後將自動載入新版。|Restarting. This page will reload automatically.
+沒有可用的新版。|No newer release available.
+正在套用更新，請稍後重新開啟 py-cuff。|Applying the update. Reopen py-cuff shortly.
+未能確認新版啟動。請關閉其他 py-cuff 視窗後重新開啟。|Could not confirm the restart. Close other py-cuff windows and reopen the app.
 已安裝 → 上游穩定版|Installed → Latest stable
 自動檢查：開|Auto-check on
 自動檢查：關|Auto-check off

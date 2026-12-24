@@ -19,7 +19,7 @@ SETUP = "py-cuff-setup-x64.exe"
 MODULES = """
 cleanup compatibility diagnostics discovery gpu install inventory language launcher
 operations project_context purge py_cuff records research runtime_upgrade shared_env
-storage tui updates version workspace
+storage tui updates version workspace self_update
 """.split()
 WEB = "app.js art.svg index.html lab.js logo.svg style.css".split()
 
@@ -53,6 +53,9 @@ def launcher(stage):
                               "/win32icon:app.ico", "/reference:System.Windows.Forms.dll",
                               "release.cs", str(WINDOWS / "Launcher.cs")], cwd=stage, check=True)
     shutil.copyfile(stage / "payload/bin/py-cuff.exe", stage / "payload/bin/py-cuff-tui.exe")
+    subprocess.run(cmd + ["/target:winexe", "/out:payload\\app\\UpdateHost.exe",
+                          "/reference:System.Windows.Forms.dll", str(WINDOWS / "UpdateHost.cs")],
+                   cwd=stage, check=True)
 
 
 def prepare(stage):
@@ -70,6 +73,10 @@ def prepare(stage):
     shutil.copyfile(WINDOWS / "README.md", payload / "windows/README.md")
     dependencies(payload / "runtime")
     launcher(stage)
+    manifest = app / "managed-files.txt"
+    manifest.touch()
+    manifest.write_text("\n".join(str(p.relative_to(payload)) for p in sorted(payload.rglob("*"))
+                                  if p.is_file()), encoding="utf-8")
     paths = sorted(payload.rglob("*"))
     instructions = []
     for path in reversed(paths):

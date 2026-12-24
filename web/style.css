@@ -100,3 +100,5 @@ progress{accent-color:var(--green);width:100%}.inside .line.source{gap:10px}.sou
 #releases .line{flex-wrap:wrap;padding:12px 18px}#releases .line .grow{min-width:145px}
 #releases small{display:block}#releases .line span{font-size:13px}
 #releases .releaseNote{padding:9px 18px;background:#eef8f6;color:#376359}
+#releases .appUpdate{background:#e7f8f4;color:#154c45}
+#releases .appUpdate a{color:#126d61;font-size:13px;text-decoration:underline}

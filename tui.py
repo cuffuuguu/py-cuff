@@ -300,9 +300,19 @@ class Terminal:
         elif key == "r":
             self.ws.refresh()
         elif key == "v":
-            updates.display(updates.report(self.app.checker.running), self.t)
+            report = updates.report(self.app.checker.running)
+            updates.display(report, self.t)
+            if "py-cuff" in report["available"]:
+                print(self.t("[U] 更新 py-cuff", "[U] Update py-cuff"))
             mode = input(self.t("[R] 立即檢查  [A] 切換自動檢查  Enter 返回 ",
                                 "[R] Check now  [A] Toggle automatic checks  Enter to return ")).lower()
+            if mode == "u" and "py-cuff" in report["available"]:
+                latest = next(r["latest"] for r in report["rows"] if r["name"] == "app")
+                result = self.api("self-update", {"version":latest})
+                if result["state"] != "current":
+                    print(self.t("正在套用更新，請稍後重新開啟 py-cuff。"))
+                    raise SystemExit(0)
+                return
             if mode == "a":
                 updates.set_auto(not updates.auto_enabled())
             elif mode != "r":
