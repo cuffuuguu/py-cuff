@@ -12,16 +12,11 @@ from dependencies import BUILD, ROOT, fetch, dependencies
 
 sys.path.insert(0, str(ROOT))
 from version import VERSION
+from release_files import MODULES, WEB
 
 WINDOWS = ROOT / "windows"
 DIST = ROOT / "dist"
 SETUP = "py-cuff-setup-x64.exe"
-MODULES = """
-cleanup compatibility diagnostics discovery gpu install inventory language launcher
-operations project_context purge py_cuff records research runtime_upgrade shared_env
-storage tui updates version workspace self_update interpreters project_sync sandbox changes
-""".split()
-WEB = "app.js art.svg index.html lab.js logo.svg style.css".split()
 
 
 def compiler():

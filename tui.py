@@ -214,7 +214,7 @@ class Terminal:
             for p in s["paths"]:
                 print(p["order"], p["path"], *p["commands"], self.t(p["issue"]), "*" if p["duplicate"] else "")
             if self.confirm("指定工具路徑", "Change tool paths"):
-                self.api("tools", {k:input(k+".exe > ") for k in ["uv","conda"]})
+                self.api("tools", {k:input(k+(".exe > " if os.name=="nt" else " > ")) for k in ["uv","conda"]})
         elif key == "4":
             gpu = self.api("gpu", {})
             print(gpu["gpus"], "CUDA", gpu["driverCuda"])

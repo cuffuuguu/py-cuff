@@ -1,4 +1,5 @@
 """Retire a project venv only after the project has a working replacement."""
+from layout import WINDOWS, site_dir, standard_link
 import hashlib
 import json
 import os
@@ -14,7 +15,7 @@ from research import transition, runtime
 
 def _inventory(env):
     """Missing or unreadable package metadata must never mean 'zero dependencies'."""
-    site = Path(env["path"]) / "Lib/site-packages"
+    site = site_dir(env["path"])
     if site.resolve() != site:
         raise ValueError("不支援連結目錄。")
     for p in site.iterdir():
@@ -62,7 +63,11 @@ def _plan(ws, env):
             raise ValueError("環境已變更或失效，請重新掃描。")
     allowed = {"scripts", "lib", "include", "etc", "share", "pyvenv.cfg", ".gitignore",
                ".lock", "cachedir.tag", "cmake", "libs"}
+    if not WINDOWS:
+        allowed.update(("bin", "lib64", "pyvenv.cfg", ".gitignore"))
     for child in path.iterdir():
+        if standard_link(path, child):
+            continue
         if (child.name.lower() not in allowed or child.is_symlink()
                 or getattr(child.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
             raise ValueError("環境根目錄另有檔案，請手動檢查。")

@@ -1,3 +1,4 @@
+from layout import BIN, WINDOWS, VENV_PY, site_dir
 import contextlib
 import io
 import json
@@ -22,7 +23,7 @@ class ChangeTests(UvFixture):
         return json.loads(buf.getvalue())
 
     def install(self, *specs):
-        self.command("pip", "install", "--python", self.local/"Scripts/python.exe", *specs)
+        self.command("pip", "install", "--python", self.local/VENV_PY, *specs)
 
     def test_offline_roundtrip(self):
         self.command_json("init")
@@ -32,7 +33,7 @@ class ChangeTests(UvFixture):
         path.write_text("privatepkg\n")
         first = self.command_json("begin", "--label", "Codex")
         self.assertTrue(first["active"])
-        self.command("pip", "uninstall", "--python", self.local/"Scripts/python.exe", "privatepkg")
+        self.command("pip", "uninstall", "--python", self.local/VENV_PY, "privatepkg")
         self.install("common==2.0")
         path.write_text("common==2.0\n")
         delta = self.command_json("diff")
@@ -51,7 +52,7 @@ class ChangeTests(UvFixture):
         self.assertFalse((self.site/"common.py").exists())
         self.assertEqual(path.read_text(), "common==2.0\n")
         self.assertTrue((self.site/"privatepkg.py").is_file())
-        subprocess.run([self.local/"Scripts/python.exe", "-I", "-B", "-c",
+        subprocess.run([self.local/VENV_PY, "-I", "-B", "-c",
                         "import common,privatepkg;assert common.version=='1.0'"], check=True)
         events = self.command_json("history")["events"]
         self.assertEqual(events[0]["action"], "rollback")
@@ -120,7 +121,7 @@ class ChangeTests(UvFixture):
 
     def test_protected_or_shared_drift(self):
         self.command_json("begin")
-        self.command("pip","install","--python",self.shared/"Scripts/python.exe","common==2.0")
+        self.command("pip","install","--python",self.shared/VENV_PY,"common==2.0")
         self.assertTrue(self.command_json("diff")["shared_changed"])
         with self.assertRaises(ValueError):
             self.command_json("rollback","--apply")
@@ -208,7 +209,7 @@ class ChangeTests(UvFixture):
         result = self.command_json()
         self.assertEqual(result["mode"], "existing")
         self.assertEqual(result["checkpoint"]["state"], "created")
-        self.command("pip", "uninstall", "--python", self.local/"Scripts/python.exe", "privatepkg")
+        self.command("pip", "uninstall", "--python", self.local/VENV_PY, "privatepkg")
         self.command_json("rollback","--apply")
         self.assertTrue((self.site/"privatepkg.py").is_file())
         opts = discovery.load("options.json", {})

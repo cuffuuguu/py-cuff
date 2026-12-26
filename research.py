@@ -1,4 +1,5 @@
 """Non-executing Python and accelerator inventory for consolidation and snapshots."""
+from layout import site_dir
 from pathlib import Path
 import re
 
@@ -19,7 +20,7 @@ def runtime(env, rows=None):
     if torch:
         suffix = re.search(r"\+(cu\d+|cpu|rocm[\d.]+)", torch)
         backend = suffix[1] if suffix else "?"
-        path = Path(env["path"]) / "Lib/site-packages/torch/version.py"
+        path = site_dir(env["path"]) / "torch/version.py"
         try:
             with path.open(encoding="utf-8", errors="replace") as f:
                 text = f.read(16384)
@@ -81,7 +82,7 @@ def reuse_options(ws, ident):
         have = versions(rows)
         if any(have.get(k) != v for k, v in required.items()):
             continue
-        if any(any((Path(x["path"]) / "Lib/site-packages").glob("*.dist-info/direct_url.json"))
+        if any(any((site_dir(x["path"])).glob("*.dist-info/direct_url.json"))
                for x in [src, e]):
             continue
         try:

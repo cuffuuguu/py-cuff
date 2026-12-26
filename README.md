@@ -8,13 +8,15 @@
 
 讓 AI 助手在專案裡先跑一次 `py-cuff`。它會在安裝依賴前自動備份專案的 Python 環境，記下套件變更。試完不滿意，就能回滾。
 
-py-cuff 把 Windows 上散落各處的 Python 環境放在一起管理。開第二個模型專案時，原有的 PyTorch 和 CUDA 函式庫可以繼續用。缺的套件和有版本衝突的依賴，裝在專案自己的環境裡。
+py-cuff 把 Windows 和 Linux 上散落各處的 Python 環境放在一起管理。開第二個模型專案時，原有的 PyTorch 和 CUDA 函式庫可以繼續用。缺的套件和有版本衝突的依賴，裝在專案自己的環境裡。
 
-**[下載 Windows x64 安裝程式](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [發行說明](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
+**[Windows x64 安裝程式](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · **[Linux / WSL 2 安裝包](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-linux-source.tar.gz)** · [發行說明](https://github.com/cuffuuguu/py-cuff/releases/latest)
+
+SHA-256 校驗檔 · [Windows](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt) · [Linux](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-linux-source.tar.gz.sha256)
 
 在同一台電腦上，終端機、編輯器和 AI 助手可以用同一支 Python。GUI 和 TUI 也能查看散落各磁碟的 uv、venv、Conda 環境，比較 Python、PyTorch、CUDA 版本，清理前先留下套件清單。
 
-**0.2.1 新增自動檢查點、環境回滾與 Sandbox。** 已使用 0.2.0 的話，可執行 `py-cuff self-update` 升級。0.1.0 使用者請下載上方安裝程式，手動升級一次。
+**0.2.2 新增 Linux 和 WSL 2 支援。** Windows 0.2.0 和 0.2.1 使用者可執行 `py-cuff self-update` 升級。0.1.0 使用者請下載安裝程式，手動升級一次。
 
 ```powershell
 PS D:\work\caption> py-cuff
@@ -24,6 +26,31 @@ PS D:\work\caption> py-cuff run -m pytest
 ```
 
 ## 安裝
+
+### Linux 與 WSL 2
+
+準備 Python 3.9 以上和 Linux 版 [uv](https://docs.astral.sh/uv/getting-started/installation/)。下載上方 Linux 安裝包和校驗檔，在兩個檔案所在的目錄執行下列指令，不需要 sudo。請保留解壓後的 `py-cuff` 目錄。
+
+```bash
+sha256sum -c py-cuff-linux-source.tar.gz.sha256
+tar -xzf py-cuff-linux-source.tar.gz
+cd py-cuff
+python3 install.py
+export PATH="$HOME/.local/bin:$PATH"
+py-cuff --version
+py-cuff doctor
+```
+
+安裝程式會在 `~/.local/bin` 建立指令，缺少工具依賴時會透過 uv 安裝到獨立環境。若新終端機找不到指令，請把上面的 export 一行加入 `~/.bashrc` 或 `~/.zshrc`。移動原始碼後請重新執行安裝程式。執行 `py-cuff uninstall` 可移除指令，保留環境與紀錄。
+
+進入專案後執行 `py-cuff`。Linux 會使用 `.venv/bin/python`。Windows 和 Linux 的虛擬環境不能混用，在 WSL 建議把 Linux 專案放在 `~/projects` 等獨立目錄。第一次掃描從家目錄開始，其他磁碟或掛載點可手動指定。
+
+- 文字介面用 `py-cuff tui`。桌面版用 `py-cuff gui`。伺服器或 WSL 可用 `py-cuff gui --no-browser`，再開啟它印出的本機網址。圖形目錄選擇器需 Tk，沒有 Tk 時可直接輸入路徑。
+- 設定、歷史和檢查點預設保存在 `~/.local/state/py-cuff`，工具與受管理的 GPU 環境在 `~/.local/share/py-cuff`，支援 XDG 目錄設定。系統 Python 僅供檢視。解除安裝解譯器只支援可確認由 uv 管理的版本。
+- GPU 安裝計畫使用 Linux x86_64 或 aarch64 的 PyTorch wheel，需 glibc 2.28 以上和相容的 NVIDIA 驅動。先用 `py-cuff upgrade` 看下載目標。只有加入 `--apply` 才會安裝。Windows 版的 CUDA 和 Torch 不會直接套用到 Linux。
+- 原始碼壓縮包更新時請替換程式碼並重跑 `python3 install.py`。Git 自動更新只適用於官方儲存庫的乾淨 main 分支。
+
+### Windows
 
 1. 在 Windows 10 或 11（x64）下載並雙擊 `py-cuff-setup-x64.exe`。安裝完成後會自動開啟圖形介面，之後可從開始功能表搜尋 **py-cuff**。
 2. 另開 PowerShell 或 CMD，執行 `py-cuff --version`。若 IDE 的終端機找不到指令，請重開 IDE。
@@ -71,14 +98,14 @@ Sandbox 用 uv 建立一次性 venv，沿用預設共用環境的套件與 GPU �
 
 正常結束、腳本報錯或安裝失敗時，py-cuff 都會清理暫存環境。腳本的結束碼會傳回終端機。uv 下載快取與腳本輸出的檔案會保留。要把實驗結果留給專案，請在依賴清單中加入需要的套件，再執行 `py-cuff`。
 
-**只執行你信任的程式。** 這裡隔離的是 Python 套件。腳本仍能存取目前帳號可讀寫的檔案和網路。強制終止程序或遇到 Windows 檔案鎖定時可能留下暫存檔。
+**只執行你信任的程式。** 這裡隔離的是 Python 套件。腳本仍能存取目前帳號可讀寫的檔案和網路。強制終止程序或遇到檔案鎖定時可能留下暫存檔。
 
 ### 共用環境保護
 
 - 在新專案第一次執行 `py-cuff run` 會先準備專案 `.venv`。一般專案安裝會留在這裡。
 - 如果專案直接連到共用 venv，`py-cuff run` 會透過暫存環境執行腳本，並拒絕直接修改共用來源的套件指令。要保留這個專案的額外套件，先執行 `py-cuff venv` 建立專案自己的環境。
 - GUI 和 TUI 會擋下對受保護來源的套件變更。已受保護的 GPU 環境再次執行升級時只做驗證。仍可查看套件、匯出清單、建立新的共用環境。
-- py-cuff 沒有變更 Windows 存取權限。從外部直接執行 pip、uv 或 Python，仍然可能改動共用來源。
+- py-cuff 沒有變更作業系統的存取權限。從外部直接執行 pip、uv 或 Python，仍然可能改動共用來源。
 
 ## 刪除不用的 Python 版本
 
@@ -99,7 +126,7 @@ py-cuff python remove 3.10.8
 
 ## 安裝 GPU 版 PyTorch
 
-在 Windows x64 上，先跑 `py-cuff upgrade` 核對版本和位置。只要看計畫就停在這一步。確認後執行下列指令。
+在 Windows x64 或支援的 Linux 環境中，先跑 `py-cuff upgrade` 核對版本和位置。只要看計畫就停在這一步。確認後執行下列指令。
 
 ```powershell
 py-cuff upgrade --apply --default
@@ -127,7 +154,7 @@ v0.1.0 沒有自我更新，第一次請手動執行新版安裝程式。若從�
 
 執行 `py-cuff updates` 立即查詢，或用 `py-cuff updates --cached` 離線看上次結果。GUI 在「CUDA 管理」顯示版本表，TUI 按 **V**。這兩個介面預設在使用期間每 24 小時自動查一次，關掉程式就不會再查。用 `py-cuff updates --auto off` 關閉，用 `--auto on` 恢復。
 
-版本表比較 py-cuff 管理的 GPU 環境與 Python.org、PyPI 和 PyTorch 官方索引。PyTorch 一般發行版和符合目前 Python、CUDA 的 Windows wheel 分兩列顯示，因為上架時間可能不同。查詢不會上傳專案路徑或套件清單，也不會安裝任何東西。`py-cuff upgrade --check` 是本機運算測試；要查新版請用 `updates`。
+版本表比較 py-cuff 管理的 GPU 環境與 Python.org、PyPI 和 PyTorch 官方索引。PyTorch 一般發行版和符合目前 Python、CUDA 的平台 wheel 分兩列顯示，因為上架時間可能不同。查詢不會上傳專案路徑或套件清單，也不會安裝任何東西。`py-cuff upgrade --check` 是本機運算測試；要查新版請用 `updates`。
 
 ## 只留環境紀錄，永久移除舊環境
 
@@ -186,7 +213,7 @@ py-cuff run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
 py-cuff run train.py
 ```
 
-編輯器選 `.venv\Scripts\python.exe`。請 AI 助手在專案根目錄先跑 `py-cuff`，再用 `py-cuff run` 執行程式。想知道這次選了哪個環境和哪些套件裝在專案裡，可用 `py-cuff --json`。
+Windows 編輯器選 `.venv\Scripts\python.exe`，Linux 選 `.venv/bin/python`。請 AI 助手在專案根目錄先跑 `py-cuff`，再用 `py-cuff run` 執行程式。想知道這次選了哪個環境和哪些套件裝在專案裡，可用 `py-cuff --json`。
 
 | 專案狀態 | py-cuff 會做什麼 |
 | --- | --- |
@@ -224,7 +251,7 @@ py-cuff run train.py
 
 ## 本機資料與測試
 
-安裝版的索引、連結和快照放在 `%LOCALAPPDATA%\py-cuff\state`。原始碼版另存在專案目錄的 `.py-cuff/`，早期安裝沿用 `.pydeck/`，兩者皆已排除於 Git。請記得備份，避免從不同介面同時修改同一個環境。
+Windows 安裝版的索引、連結和快照放在 `%LOCALAPPDATA%\py-cuff\state`。Windows 原始碼版另存在專案目錄的 `.py-cuff/`，早期安裝沿用 `.pydeck/`，兩者皆已排除於 Git。請記得備份，避免從不同介面同時修改同一個環境。
 
 基本瀏覽使用 Python 標準函式庫。建置超集合需要 uv，回收需要 Send2Trash。需求檢查使用 packaging 和 tomllib 或 tomli，也可沿用 pip 內附的相容模組。Conda 和 NVIDIA 功能分別使用本機的 conda.exe 和 nvidia-smi。
 

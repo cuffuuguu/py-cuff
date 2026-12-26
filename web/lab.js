@@ -22,7 +22,7 @@ async function showPythonUsage(id){
    ${alerts}
    ${allow?`<details><summary>檢視指令</summary><pre>${esc(r.cmd)}</pre></details>
     <p class="note">會先保存版本快照，再由原生工具解除安裝。快照不包含程式檔。</p>
-    ${field('輸入完整的 python.exe 路徑確認',input('confirmPython',r.exe))}`:''}`,
+    ${field('輸入完整的 Python 執行檔路徑確認',input('confirmPython',r.exe))}`:''}`,
    btn('close','關閉')+(allow?btn('removePython','解除安裝 Python','trash',id,'danger'):''));
  if(allow){
   const button=modal.querySelector('[data-act="removePython"]');
@@ -201,6 +201,6 @@ function doctorPage(data){
  <h3>目前程序 / 使用者 / 系統</h3>
  ${variables.map(r=>`<details open><summary>${esc(r.name)}</summary>${['process','user','machine'].map((k,i)=>
   `<div class="line"><small>${['目前程序','使用者','系統'][i]}</small><div class="grow wrap">${esc(r[k]||'—')}</div>${r[k]?ib('copy','複製','copy',r[k]):''}</div>`).join('')}</details>`).join('')}
- <details><summary>Windows PATH</summary>${['user','machine'].map((k,i)=>`<h3>${i?'系統':'使用者'}</h3><pre>${esc(data.pathScopes[k].split(';').join('\n'))}</pre>`).join('')}</details>
+ <details><summary>${S.windows?'Windows':'Linux'} PATH</summary>${(S.windows?['user','machine']:['process']).map((k,i)=>`<h3>${S.windows?(i?'系統':'使用者'):'目前程序'}</h3><pre>${esc(data.pathScopes[k].split(S.windows?';':':').join('\n'))}</pre>`).join('')}</details>
  </div>`;
 }

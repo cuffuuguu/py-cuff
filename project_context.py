@@ -1,4 +1,5 @@
 """Explain a project's interpreter selection without importing its code or changing state."""
+from layout import WINDOWS, prefix, site_dir
 from pathlib import Path
 import os
 
@@ -39,6 +40,8 @@ def project(folder, first_python="", options=None, envs=None):
             e = describe(p.resolve())
             if e:
                 local.append(e)
+            else:
+                raise ValueError("專案環境與目前作業系統不相容，請使用另一個目錄。")
     selected = None
     source = "none"
     if link:
@@ -66,7 +69,7 @@ def project(folder, first_python="", options=None, envs=None):
         data["owners"] = [p["path"] for p in profiles if p["id"] == selected["id"]]
         data["python"] = selected["exe"]
         if selected["issue"] or not os.path.isfile(selected["exe"]):
-            warnings.append(selected["issue"] or "找不到 python.exe")
+            warnings.append(selected["issue"] or "找不到 Python")
         else:
             if not first_python or key(first_python) != key(selected["exe"]):
                 warnings.append("終端機 Python 與專案不同。")
@@ -140,7 +143,7 @@ def shared_venv(ws, folder, *, automatic=False):
         raise ValueError("此專案需保留獨立環境：" + "、".join(issues[:8]))
     uv = tool_path("uv", ws.options.get("tools", {}))
     if not uv:
-        raise ValueError("找不到 uv.exe，請在「路徑管理」指定位置。")
+        raise ValueError("找不到 uv，請在「路徑管理」指定位置。")
     if link:
         before_link(ws, root, "變更連結前")
     child = create_layer(uv, target, source)
@@ -158,10 +161,10 @@ def create_layer(uv, target, source=None):
     import sys
     if source:
         parent = Path(source["path"])
-        site = parent / "Lib/site-packages"
+        site = site_dir(parent)
         if (source["kind"] != "venv" or source["issue"] or not site.is_dir()
                 or not parent.is_absolute() or parent in target.parents
-                or str(parent).startswith("\\\\") or any(c in str(parent) for c in ";\r\n")
+                or str(parent).startswith("\\\\") or any(c in str(parent) for c in os.pathsep + "\r\n")
                 or (site / "py-cuff-shared.pth").exists()):
             raise ValueError("請先選擇有效的共用 venv。")
     exe = source["exe"] if source else sys.executable
@@ -180,7 +183,7 @@ def create_layer(uv, target, source=None):
             pass
         raise
     child = describe(target)
-    local = target / "Lib/site-packages"
+    local = site_dir(target)
     if (not child or child["issue"] or child["kind"] != "venv" or not local.is_dir()
             or local.resolve() != local
             or (source and child["version"].split(".")[:2] != source["version"].split(".")[:2])):
@@ -192,7 +195,7 @@ def create_layer(uv, target, source=None):
     # to this interpreter and its children, including direct IDE invocations.
     bins = [str(p) for p in sorted((site / "nvidia").glob("*/bin*")) if p.is_dir()] if source else []
     bins += [str(Path(p) / "x86_64") for p in bins if (Path(p) / "x86_64").is_dir()]
-    if bins:
+    if WINDOWS and bins:
         with (local / "sitecustomize.py").open("x", encoding="utf-8") as f:
             f.write("import os\n")
             f.write(f"_dirs = [p for p in {ascii(bins)} if os.path.isdir(p)]\n")
@@ -200,6 +203,13 @@ def create_layer(uv, target, source=None):
             f.write("    os.environ['PATH'] = os.pathsep.join(dict.fromkeys("
                     "_dirs + os.environ.get('PATH', '').split(os.pathsep)))\n")
     # An unseeded uv venv otherwise resolves pip from the global PATH.
+    if not WINDOWS:
+        for command in ("pip", "pip3"):
+            wrapper = target / "bin" / command
+            with wrapper.open("x", encoding="utf-8") as f:
+                f.write('#!/bin/sh\nexec "$(dirname "$0")/python" -m pip "$@"\n')
+            wrapper.chmod(0o755)
+        return child
     for command, args in (("pip", "-m pip "), ("pip3", "-m pip "), ("python3", "")):
         with (target / "Scripts" / (command + ".cmd")).open("x", encoding="ascii") as f:
             f.write('@echo off\n"%~dp0python.exe" ' + args + '%*\n')
@@ -218,7 +228,7 @@ def resolve(folder=".", requested=None):
             if not state["python"]:
                 raise ValueError("原連結失效，請先確認專案環境。")
             exe = Path(state["python"])
-            where = exe.parent.parent if exe.parent.name.lower() == "scripts" else exe.parent
+            where = prefix(exe)
             resolved = describe(where)
             if not resolved or resolved["issue"]:
                 raise ValueError("環境已失效，請重新掃描。")
@@ -231,8 +241,8 @@ def resolve(folder=".", requested=None):
     if requested is not None:
         path = Path(requested).expanduser()
         if path.is_absolute():
-            if path.name.lower() == "python.exe":
-                path = path.parent.parent if path.parent.name.lower() == "scripts" else path.parent
+            if path.is_file() and path.name.lower().startswith("python"):
+                path = prefix(path)
             if not describe(path):
                 raise ValueError("環境已失效，請重新掃描。")
             ws.known.add(str(path.resolve()))

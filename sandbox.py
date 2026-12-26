@@ -1,4 +1,5 @@
 """Short-lived uv environments for trusted scripts, not an OS security boundary."""
+from layout import BIN
 import os
 from pathlib import Path
 import subprocess
@@ -91,7 +92,7 @@ def experiment(folder, args, extras=(), *, source=None, toolkit=""):
     options = load("options.json", {})
     uv = tool_path("uv", options.get("tools", {}))
     if not uv:
-        raise ValueError("找不到 uv.exe，請在「路徑管理」指定位置。")
+        raise ValueError("找不到 uv，請在「路徑管理」指定位置。")
     if source is None:
         source = _source(options)
     with TemporaryDirectory(prefix="py-cuff-sandbox-") as scratch:
@@ -103,7 +104,7 @@ def experiment(folder, args, extras=(), *, source=None, toolkit=""):
         env = _session(child, toolkit)
         env.update(UV_NO_CONFIG="1", UV_NO_PROJECT="1", UV_PYTHON_DOWNLOADS="never",
                    UV_NO_BUILD="1", UV_LINK_MODE="copy", PIP_DISABLE_PIP_VERSION_CHECK="1")
-        env["PATH"] = os.pathsep.join([str(target / "Scripts"), str(Path(uv).parent), env["PATH"]])
+        env["PATH"] = os.pathsep.join([str(target / BIN), str(Path(uv).parent), env["PATH"]])
         if specs:
             with observe(cwd, "sandbox --with", temporary=target):
                 subprocess.run([uv, "pip", "install", "--no-config", "--no-build",

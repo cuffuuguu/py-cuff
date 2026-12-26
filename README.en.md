@@ -6,13 +6,15 @@
 
 Ask your coding agent to run `py-cuff` first. It backs up the project's Python environment before installing dependencies, tracks package changes and lets you roll them back.
 
-py-cuff manages Python environments across your Windows machine. A second ML project can reuse the PyTorch and CUDA libraries you already have. Missing packages and conflicting versions stay local to the project.
+py-cuff manages Python environments on Windows and Linux. A second ML project can reuse the PyTorch and CUDA libraries you already have. Missing packages and conflicting versions stay local to the project.
 
-**[Download the Windows x64 installer](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · [Release notes](https://github.com/cuffuuguu/py-cuff/releases/latest) · [SHA-256](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt)
+**[Windows x64 installer](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-setup-x64.exe)** · **[Linux / WSL 2 installer](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-linux-source.tar.gz)** · [Release notes](https://github.com/cuffuuguu/py-cuff/releases/latest)
+
+SHA-256 checksums · [Windows](https://github.com/cuffuuguu/py-cuff/releases/latest/download/SHA256SUMS.txt) · [Linux](https://github.com/cuffuuguu/py-cuff/releases/latest/download/py-cuff-linux-source.tar.gz.sha256)
 
 Use the same interpreter from your terminal, editor and coding agent. The GUI and TUI find uv, venv and Conda environments across drives, compare Python, PyTorch and CUDA versions, and save package inventories before cleanup.
 
-**0.2.1 adds automatic checkpoints, environment rollback and Sandbox.** On 0.2.0, run `py-cuff self-update` to upgrade. On 0.1.0, download and run the installer above once.
+**0.2.2 adds Linux and WSL 2 support.** On Windows, upgrade from 0.2.0 or 0.2.1 with `py-cuff self-update`. On 0.1.0, download and run the installer above once.
 
 ```powershell
 PS D:\work\caption> py-cuff
@@ -22,6 +24,31 @@ PS D:\work\caption> py-cuff run -m pytest
 ```
 
 ## Install
+
+### Linux and WSL 2
+
+Install Python 3.9 or later and the Linux version of [uv](https://docs.astral.sh/uv/getting-started/installation/). Download the Linux archive and checksum above. Run these commands in the download directory without sudo. Keep the extracted `py-cuff` directory in place.
+
+```bash
+sha256sum -c py-cuff-linux-source.tar.gz.sha256
+tar -xzf py-cuff-linux-source.tar.gz
+cd py-cuff
+python3 install.py
+export PATH="$HOME/.local/bin:$PATH"
+py-cuff --version
+py-cuff doctor
+```
+
+The installer creates launchers in `~/.local/bin`. It uses uv to install any missing tool dependencies into a private environment. If a new terminal cannot find py-cuff, put the export line in `~/.bashrc` or `~/.zshrc`. Run the installer again if you move the source folder. Run `py-cuff uninstall` to remove launchers while keeping environments and records.
+
+Run `py-cuff` in your project and select `.venv/bin/python` in the editor. Keep separate Windows and Linux virtual environments. In WSL, use a separate checkout under `~/projects`. Scans start at your home directory. Add other mounts by entering their paths.
+
+- Run `py-cuff tui` in a terminal or `py-cuff gui` on a desktop. On a server or in WSL use `py-cuff gui --no-browser` and open the local URL it prints. The optional directory picker requires Tk. You can also type paths directly.
+- Settings, history and checkpoints default to `~/.local/state/py-cuff`. Tools and the managed GPU runtime use `~/.local/share/py-cuff`. Both honor XDG settings. System Python is read-only. Interpreter removal is limited to verified uv installations.
+- The GPU plan targets Linux x86_64 or aarch64 with glibc 2.28 or later and a compatible NVIDIA driver. Preview with `py-cuff upgrade`. Installation requires `--apply` and uses separate Linux builds of PyTorch and CUDA.
+- For an archive install, replace the source and run `python3 install.py` again to update. Git updates require a clean main branch from the official repository.
+
+### Windows
 
 1. On Windows 10 or 11 (x64), download and double-click `py-cuff-setup-x64.exe`. The GUI opens when installation finishes. To open it again, search for **py-cuff** in the Start menu.
 2. Open a new terminal and run `py-cuff --version`. Restart your IDE if its terminal cannot find the command.
@@ -69,14 +96,14 @@ Sandbox creates a temporary uv venv with access to packages and GPU libraries fr
 
 py-cuff cleans up the temporary environment on completion, script failure or install failure. The script's exit code reaches the caller. uv's download cache and files written by the script remain. To keep a dependency, declare it in your project and run `py-cuff`.
 
-**Only run trusted code.** Sandbox isolates Python dependencies. Scripts retain your account's file and network access. Forced termination or open Windows file handles may leave temporary files behind.
+**Only run trusted code.** Sandbox isolates Python dependencies. Scripts retain your account's file and network access. Forced termination or open file handles may leave temporary files behind.
 
 ### Protecting shared environments
 
 - The first `py-cuff run` in a new project prepares its own `.venv`. Ordinary project installs go there.
 - When linked directly to a shared venv, `py-cuff run` uses a temporary environment for scripts and rejects direct package changes. Run `py-cuff venv` to create a local environment for lasting changes.
 - The GUI and TUI block package changes to protected sources. Repeating the GPU upgrade verifies an existing protected runtime without reinstalling. Inspection, export and new shared builds remain available.
-- Windows permissions stay unchanged. Direct use of pip, uv or Python outside py-cuff can still change shared packages.
+- OS permissions stay unchanged. Direct use of pip, uv or Python outside py-cuff can still change shared packages.
 
 ## Uninstalling a Python version
 
@@ -97,7 +124,7 @@ The check covers indexed locations, known projects and the active environment. I
 
 ## Installing GPU PyTorch
 
-On Windows x64, run `py-cuff upgrade` to see versions and destinations without installing anything. To install the release and use it for new projects, run both commands below.
+On Windows x64 or a supported Linux system, run `py-cuff upgrade` to see versions and destinations without installing anything. To install the release and use it for new projects, run both commands below.
 
 ```powershell
 py-cuff upgrade --apply --default
@@ -125,7 +152,7 @@ For v0.1.0, run the newer installer manually once. On a first install over a reg
 
 Run `py-cuff updates` for a fresh check or `py-cuff updates --cached` to read the last result offline. Open **CUDA** in the GUI or press **V** in the TUI. While in use, these interfaces check at most once every 24 hours automatically. No scheduled task runs after exit. Use `py-cuff updates --auto off` to disable checks and `--auto on` to enable them again.
 
-The table compares the managed GPU environment with Python.org, PyPI and the official PyTorch wheel index. A new PyTorch release can precede its Windows wheel for your Python and CUDA combination, so they have separate rows. Checks send no project paths or package inventories and install nothing. Use `py-cuff upgrade --check` for local GPU tests and `py-cuff updates` for new releases.
+The table compares the managed GPU environment with Python.org, PyPI and the official PyTorch wheel index. A new PyTorch release can precede its platform wheel for your Python and CUDA combination, so they have separate rows. Checks send no project paths or package inventories and install nothing. Use `py-cuff upgrade --check` for local GPU tests and `py-cuff updates` for new releases.
 
 ## Keep the inventory and permanently remove an old environment
 
@@ -184,7 +211,7 @@ py-cuff run -c "import torch; print(torch.__file__, torch.cuda.is_available())"
 py-cuff run train.py
 ```
 
-Select `.venv\Scripts\python.exe` in your editor. Ask your coding agent to run `py-cuff` first, then use `py-cuff run` for scripts. Use `py-cuff --json` to see the interpreter and project-local packages.
+Select `.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on Linux in your editor. Ask your coding agent to run `py-cuff` first, then use `py-cuff run` for scripts. Use `py-cuff --json` to see the interpreter and project-local packages.
 
 | Project state | What py-cuff does |
 | --- | --- |
@@ -222,7 +249,7 @@ Use Python 3.9 or later. Run `python -E -s launcher.py gui` or `python -E -s lau
 
 ## Local files and tests
 
-The installed app stores its index, links and snapshots in `%LOCALAPPDATA%\py-cuff\state`. Source checkouts store them separately in `.py-cuff/` or `.pydeck/` for older checkouts. Both folders are ignored by Git. Keep a backup and avoid simultaneous changes to one environment from multiple interfaces.
+The Windows installer stores its index, links and snapshots in `%LOCALAPPDATA%\py-cuff\state`. Windows source checkouts store them separately in `.py-cuff/` or `.pydeck/` for older checkouts. Both folders are ignored by Git. Keep a backup and avoid simultaneous changes to one environment from multiple interfaces.
 
 Browsing uses the Python standard library. Shared builds require uv. Moving a folder to the Recycle Bin requires Send2Trash. Dependency checks use packaging and tomllib or tomli, with fallbacks to compatible modules bundled with pip. Conda and NVIDIA features use the local conda.exe and nvidia-smi.
 

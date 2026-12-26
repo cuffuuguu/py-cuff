@@ -152,7 +152,7 @@ def _git(*args):
 def update_source(version):
     # Never replace a modified checkout, including untracked or ignored local state.
     if not (ROOT / ".git").is_dir():
-        raise ValueError("Use the Windows installer or update the source manually.")
+        raise ValueError("Update the source manually or use a Git checkout of the official repository.")
     try:
         if (_git("branch", "--show-current") != "main"
                 or _git("remote", "get-url", "origin") not in (ORIGIN, ORIGIN + ".git")

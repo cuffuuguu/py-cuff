@@ -1,4 +1,5 @@
 """Sandbox integration tests run uv offline against disposable local wheels."""
+from layout import BIN, WINDOWS, VENV_PY, site_dir
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,7 @@ assert "PIP_TARGET" not in os.environ and "UV_TARGET" not in os.environ
 assert Path(privatepkg.__file__).is_relative_to(Path(sys.prefix))
 """)
         variables = dict(UV_TARGET=str(self.shared), PIP_TARGET=str(self.shared),
-                         PIP_PYTHON=str(self.shared/"Scripts/python.exe"),
+                         PIP_PYTHON=str(self.shared/VENV_PY),
                          UV_PROJECT_ENVIRONMENT=str(self.local), VIRTUAL_ENV=str(self.local))
         with patch.dict(os.environ, variables):
             self.cli("sandbox", "run", "--with", "privatepkg", "--with=common==2.0",
@@ -46,9 +47,9 @@ assert Path(privatepkg.__file__).is_relative_to(Path(sys.prefix))
         self.assertFalse(Path(folder).exists())
         self.assertEqual(version, "2.0")
         self.assertEqual(args, ["中文 空格", "--with", "-m"])
-        self.assertEqual((self.shared/"Lib/site-packages/common.py").read_text(), "version = '1.0'\n")
+        self.assertEqual((site_dir(self.shared) / "common.py").read_text(), "version = '1.0'\n")
         self.assertFalse((self.site/"privatepkg.py").exists())
-        self.assertFalse((self.shared/"Lib/site-packages/privatepkg.py").exists())
+        self.assertFalse((site_dir(self.shared) / "privatepkg.py").exists())
         self.assertEqual(before, {p:p.read_bytes() for p in discovery.CACHE.glob("*.json")})
 
     def test_shared_import_error_and_cleanup(self):
@@ -131,8 +132,8 @@ subprocess.run(["uv", "pip", "uninstall", "common"], check=True)
         self.cli("sandbox", "run", "test.py")
         self.assertFalse((self.project/"uv.lock").exists())
         self.assertEqual(manifest.read_text(), contents)
-        self.assertTrue((self.shared/"Lib/site-packages/common.py").exists())
-        self.assertFalse((self.shared/"Lib/site-packages/privatepkg.py").exists())
+        self.assertTrue((site_dir(self.shared) / "common.py").exists())
+        self.assertFalse((site_dir(self.shared) / "privatepkg.py").exists())
         self.assertFalse((self.site/"privatepkg.py").exists())
         self.assertTrue((self.site/"common-1.0.dist-info/py-cuff.shared").exists())
 

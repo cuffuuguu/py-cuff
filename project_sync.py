@@ -1,4 +1,5 @@
 """Reconcile a project-local uv environment with its shared import path."""
+from layout import site_dir, prefix
 import csv
 import json
 import os
@@ -45,7 +46,7 @@ def register_packages(parent, target):
     Each registration owns only its own metadata. Never copy a source RECORD,
     link a package directory or give uninstallers paths into the shared venv.
     """
-    source, local = (p / "Lib/site-packages" for p in (parent, target))
+    source, local = (site_dir(p) for p in (parent, target))
     if (not source.is_dir() or not local.is_dir() or local.resolve() != local
             or source.resolve() != source or source == local):
         raise ValueError("共用套件來源已失效。")
@@ -141,14 +142,14 @@ def prepare(folder, *, setup_only=False, checkpoint=False):
         result = _existing(root)
         if checkpoint:
             exe = Path(result["python"])
-            selected = exe.parent.parent if exe.parent.name.lower() == "scripts" else exe.parent
+            selected = prefix(exe)
             result["checkpoint"] = ensure_checkpoint(root, selected, allow_skip=True)
         return result
     if root in (root.parent, Path.home(), ROOT) or (root / "pyvenv.cfg").exists():
         raise ValueError("請指定已存在的專案資料夾。")
     uv = tool_path("uv", ws.options.get("tools", {}))
     if not uv:
-        raise ValueError("找不到 uv.exe，請在「路徑管理」指定位置。")
+        raise ValueError("找不到 uv，請在「路徑管理」指定位置。")
     if parent:
         # Do not follow a project-supplied .pth to an unregistered source.
         source = next((e for e in ws.data["envs"] if Path(e["path"]) == parent), None)

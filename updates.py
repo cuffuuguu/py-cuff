@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 import runtime_upgrade as runtime
 import self_update
 from version import VERSION
+from layout import WINDOWS, NVCC
 from discovery import load, save
 from inventory import describe, packages
 
@@ -19,9 +20,9 @@ INTERVAL = 24 * 60 * 60
 TAG = "cp" + "".join(runtime.PYTHON.split(".")[:2])
 SOURCES = {
     "torch": ("PyTorch", "https://pypi.org/pypi/torch/json", runtime.TORCH),
-    "wheel": (f"PyTorch {runtime.BACKEND} / {TAG} / Windows",
+    "wheel": (f"PyTorch {runtime.BACKEND} / {TAG} / {runtime.WHEEL_PLATFORM}",
               f"https://download.pytorch.org/whl/{runtime.BACKEND}/torch/", runtime.TORCH),
-    "python": ("Python", "https://www.python.org/downloads/windows/", runtime.PYTHON),
+    "python": ("Python", "https://www.python.org/downloads/windows/" if WINDOWS else "https://www.python.org/downloads/source/", runtime.PYTHON),
     "cuda": ("CUDA Toolkit", "https://pypi.org/pypi/cuda-toolkit/json", runtime.CUDA),
     "app": ("py-cuff", self_update.API, VERSION),
 }
@@ -36,12 +37,12 @@ def _number(value):
 def parse(name, body):
     if name == "python":
         plain = re.sub(r"<[^>]*>", "", body)
-        match = re.search(r"Latest Python 3 Release\s*-\s*Python (3\.\d+\.\d+)\b", plain)
+        match = re.search(r"Latest Python (?:3 )?Release\s*-\s*Python (3\.\d+\.\d+)\b", plain)
         if not match:
             raise ValueError("Missing release")
         return match[1]
     if name == "wheel":
-        suffix = re.escape(f"{runtime.BACKEND}-{TAG}-{TAG}-win_amd64.whl")
+        suffix = re.escape(f"{runtime.BACKEND}-{TAG}-{TAG}-{runtime.WHEEL_PLATFORM}.whl")
         matches = re.findall(r"torch-(\d+\.\d+\.\d+)(?:%2B|\+)" + suffix, body, re.I)
         return max(matches, key=_number)
     info = json.loads(body)["info"]
@@ -73,7 +74,7 @@ def installed():
     kit = (runtime.TOOLS / f"cuda_toolkit-{runtime.CUDA}.dist-info/METADATA").is_file()
     return dict(app=VERSION, python=env["version"] if env and not env["issue"] else "",
                 torch=version, wheel=version if build == runtime.BACKEND else "",
-                cuda=runtime.CUDA if kit and (runtime.KIT / "bin/nvcc.exe").is_file() else "")
+                cuda=runtime.CUDA if kit and (runtime.KIT / "bin" / NVCC).is_file() else "")
 
 
 def auto_enabled():

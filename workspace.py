@@ -1,4 +1,5 @@
 """Map environment roots to their project files without reading file contents."""
+from layout import WINDOWS
 import os
 import socket
 import threading
@@ -18,7 +19,8 @@ def paths():
         remote = str(p).startswith("\\\\")
         valid = not remote and os.path.isdir(p)
         commands = [] if not valid else [n for n in ("python", "python3", "py", "conda", "pip", "uv", "uvx")
-                                         if os.path.isfile(p / (n + ".exe")) or os.path.isfile(p / (n + ".bat"))]
+                                         if ((os.path.isfile(p / (n + ".exe")) or os.path.isfile(p / (n + ".bat")))
+                                             if WINDOWS else (p/n).is_file() and os.access(p/n, os.X_OK))]
         result.append(dict(order=i, path=str(p), commands=commands, duplicate=key(p) in seen,
                            issue="網路路徑" if remote else "" if valid else "無法存取"))
         seen.add(key(p))
@@ -26,6 +28,10 @@ def paths():
 
 
 def globals_dirs():
+    if not WINDOWS:
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+        return [HOME, HOME / ".pip", HOME / ".conda", HOME / ".pyenv",
+                config / "pip", config / "uv", config / "conda", Path("/etc/uv"), Path("/etc/conda")]
     return [HOME, HOME / "pip", ROAM / "pip", ROAM / "uv", ROAM / "conda", HOME / ".config/uv",
             HOME / ".conda", HOME / ".config/conda", HOME / ".config/pip", HOME / ".pyenv/pyenv-win",
             Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "pip",
@@ -133,7 +139,7 @@ class Workspace:
         from operations import tool_path
         with self.lock:
             return dict(**self.data, **self.options, revision=self.revision, drives=self.drives,
-                        host=socket.gethostname(), home=str(HOME), paths=paths(),
+                        windows=WINDOWS, host=socket.gethostname(), home=str(HOME), paths=paths(),
                         resolved={k: tool_path(k, self.options["tools"]) for k in ("uv", "conda")},
                         variables={k: os.environ[k] for k in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV",
                                    "CONDA_PREFIX", "UV_PYTHON", "UV_PROJECT_ENVIRONMENT", "UV_CACHE_DIR",

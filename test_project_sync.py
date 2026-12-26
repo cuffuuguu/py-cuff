@@ -1,4 +1,5 @@
 """Local wheels only. No system package changes or external index."""
+from layout import BIN, WINDOWS, VENV_PY, site_dir
 import os
 from pathlib import Path
 import subprocess
@@ -25,7 +26,7 @@ def wheel(folder, name, version, needs=""):
             z.writestr(p, content)
 
 
-@unittest.skipUnless(os.name == "nt" and operations.tool_path("uv", {}), "Needs Windows uv")
+@unittest.skipUnless(operations.tool_path("uv", {}), "Needs uv")
 class UvFixture(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -36,7 +37,7 @@ class UvFixture(unittest.TestCase):
         self.uv = operations.tool_path("uv", {})
         self.shared = self.root / "shared"
         self.local = self.project / ".venv"
-        self.site = self.local / "Lib/site-packages"
+        self.site = site_dir(self.local)
         flags = dict(UV_OFFLINE="1", UV_NO_INDEX="1", UV_FIND_LINKS=self.root.as_uri(),
                      UV_CACHE_DIR=str(self.root / "cache"))
         for p in (patch.dict(os.environ, flags), patch.object(discovery, "CACHE", self.root/"state"),
@@ -47,7 +48,7 @@ class UvFixture(unittest.TestCase):
         wheel(self.root, "common", "2.0")
         wheel(self.root, "privatepkg", "1.0", "Requires-Dist: common>=1\n")
         self.command("venv", "--python", sys.executable, self.shared)
-        self.command("pip", "install", "--python", self.shared/"Scripts/python.exe", "common==1.0")
+        self.command("pip", "install", "--python", self.shared/VENV_PY, "common==1.0")
         discovery.save("index.json", [str(self.shared)])
         discovery.save("options.json", dict(shared=inventory.environment_id(self.shared),
                        tools=dict(uv=self.uv), profiles=[], pins=[]))
@@ -68,8 +69,8 @@ class ProjectSyncTests(UvFixture):
         result = project_sync.prepare(self.project)
         self.assertTrue((self.site/"common.py").exists())
         subprocess.run([result["python"], "-I", "-c", "import common; assert common.version=='2.0'"], check=True)
-        self.assertEqual((self.shared/"Lib/site-packages/common.py").read_text(), "version = '1.0'\n")
-        self.assertFalse((self.shared/"Lib/site-packages/privatepkg.py").exists())
+        self.assertEqual((site_dir(self.shared) / "common.py").read_text(), "version = '1.0'\n")
+        self.assertFalse((site_dir(self.shared) / "privatepkg.py").exists())
 
     def test_native_uv_sync_and_lock(self):
         project = self.project/"pyproject.toml"
@@ -89,7 +90,7 @@ class ProjectSyncTests(UvFixture):
         self.command("lock")
         project_sync.prepare(self.project)
         self.assertTrue((self.site/"common.py").exists())
-        self.assertEqual((self.shared/"Lib/site-packages/common.py").read_text(), "version = '1.0'\n")
+        self.assertEqual((site_dir(self.shared) / "common.py").read_text(), "version = '1.0'\n")
 
     def test_preserve_unmanaged_venv(self):
         self.command("venv", "--python", sys.executable, self.local)
@@ -107,7 +108,7 @@ class ProjectSyncTests(UvFixture):
         with self.assertRaises(ValueError):
             project_sync.prepare(self.project)
         record.write_text(original)
-        self.command("pip", "install", "--python", self.shared/"Scripts/python.exe", "common==2.0")
+        self.command("pip", "install", "--python", self.shared/VENV_PY, "common==2.0")
         result = project_sync.prepare(self.project)
         self.assertFalse(record.exists())
         self.assertTrue((self.site/"common-2.0.dist-info/py-cuff.shared").exists())

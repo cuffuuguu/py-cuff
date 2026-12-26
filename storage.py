@@ -1,4 +1,5 @@
 """Read only package manifests. Do not follow manifest paths outside an environment."""
+from layout import site_dir, user_lib
 import csv
 import hashlib
 import json
@@ -12,8 +13,7 @@ from inventory import norm, packages, ROAM
 
 def _root(env, source):
     if source == "user":
-        tag = "".join(env["version"].split(".")[:2])
-        return ROAM / ("Python/Python" + tag)
+        return user_lib(env["version"])
     return Path(env["path"])
 
 
@@ -44,7 +44,7 @@ def manifests(env, item):
             if len(parts) == 3 and norm(parts[0]) == name and parts[1] == version:
                 return root, json.loads(p.read_text(encoding="utf-8")).get("files", [])
     else:
-        site = root / "Lib/site-packages" if item["source"] != "user" else root / "site-packages"
+        site = site_dir(root) if item["source"] != "user" else root / "site-packages"
         for p in site.glob("*.dist-info"):
             n, _, v = p.stem.partition("-")
             if norm(n) == name and v == version:

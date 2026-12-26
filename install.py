@@ -1,9 +1,11 @@
-"""Register a per-user Windows shim directory without rewriting unrelated PATH entries."""
+"""Register per-user source launchers on Windows or Linux."""
 import ctypes
 import json
 import os
 from pathlib import Path
 import sys
+import shlex
+import subprocess
 
 ROOT = Path(__file__).resolve().parent
 SIGN = "@rem py-cuff managed launcher"
@@ -29,9 +31,51 @@ def broadcast():
     ctypes.windll.user32.SendMessageTimeoutW(0xffff, 0x001A, 0, "Environment", 2, 2500, ctypes.byref(result))
 
 
+def linux(remove):
+    from layout import DATA, VENV_PY
+    from operations import tool_path
+    folder = Path.home()/".local/bin"
+    launchers = {folder/Path(name).stem:mode for name,mode in FILES.items()}
+    marker = "# py-cuff managed launcher"
+    for path in launchers:
+        if os.path.lexists(path) and (path.is_symlink() or not path.is_file()
+                or path.read_bytes().splitlines()[1:2] != [marker.encode()]):
+            raise SystemExit(f"Refusing to overwrite {path}")
+    if remove:
+        for path in launchers:
+            path.unlink(missing_ok=True)
+        print("Removed launchers. Environments, checkpoints and settings were kept.")
+        return
+    uv = tool_path("uv", {})
+    if not uv:
+        raise SystemExit("Install uv first, then run python3 install.py.")
+    python = Path(sys.executable)
+    imports = "import packaging, send2trash" + (", tomli" if sys.version_info < (3,11) else "")
+    if subprocess.run([python, "-I", "-c", imports], stderr=subprocess.DEVNULL).returncode:
+        tools = DATA / "py-cuff/launcher"
+        if not tools.exists():
+            subprocess.run([uv, "venv", "--python", python, "--no-config", "--no-project",
+                            "--offline", tools], check=True)
+        python = tools / VENV_PY
+        if not (tools/"pyvenv.cfg").is_file() or not python.is_file():
+            raise SystemExit(f"Invalid launcher environment: {tools}")
+        if subprocess.run([python, "-I", "-c", imports], stderr=subprocess.DEVNULL).returncode:
+            subprocess.run([uv, "pip", "install", "--no-config", "--python", python,
+                            "packaging", "send2trash", "tomli; python_version<'3.11'"], check=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    entry = "import sys; sys.path.insert(0,sys.argv.pop(1)); import launcher; launcher.main()"
+    for path, mode in launchers.items():
+        cmd = shlex.join([str(python), "-I", "-B", "-c", entry, str(ROOT), *mode.split()])
+        path.write_text(f'#!/bin/sh\n{marker}\nexec {cmd} "$@"\n', encoding="utf-8")
+        path.chmod(0o755)
+    print(f"Installed launchers in {folder}. Keep this checkout at {ROOT}.")
+    if str(folder) not in os.get_exec_path():
+        print('Add this to your shell profile and current shell: export PATH="$HOME/.local/bin:$PATH"')
+
+
 def configure(remove=False):
     if os.name != "nt":
-        raise SystemExit("Windows only")
+        return linux(remove)
     import winreg
     path = Path(os.environ["LOCALAPPDATA"]) / "Programs/py-cuff/bin"
     if ";" in str(path):

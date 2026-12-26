@@ -1,4 +1,4 @@
-"""Windows CLI. No subcommand resolves a project and prints one interpreter path."""
+"""Project CLI. No subcommand resolves a project and prints one interpreter path."""
 import argparse
 import json
 from pathlib import Path
@@ -53,7 +53,7 @@ def dispatch(argv):
     for action in ("list", "usage", "remove"):
         cmd = modes.add_parser(action)
         if action != "list":
-            cmd.add_argument("target", help="Unique version, ID or full path to python.exe")
+            cmd.add_argument("target", help="Unique version, ID or full interpreter path")
         if action != "remove":
             cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     purge = sub.add_parser("purge", help="Archive inventories and permanently remove specific old environments")
@@ -75,7 +75,7 @@ def dispatch(argv):
     sub.add_parser("tui", help="Open the terminal menu")
     sub.add_parser("uninstall", help="Remove the per-user launchers")
     use = sub.add_parser("use", help="Link an existing environment to this project")
-    use.add_argument("environment", help="Unique environment name, ID, folder or python.exe")
+    use.add_argument("environment", help="Unique environment name, ID, folder or interpreter")
     box = sub.add_parser("sandbox", help="Run trusted code with disposable uv dependencies",
                          usage="py-cuff sandbox run [--with PACKAGE]... SCRIPT [ARGS ...]")
     box.add_argument("command", choices=["run"])

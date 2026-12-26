@@ -1,4 +1,5 @@
 """Offline removal tests. Never invoke an uninstaller on a real installation."""
+from layout import BIN, WINDOWS, VENV_PY, site_dir
 import contextlib
 import io
 import os
@@ -36,25 +37,29 @@ class InterpreterTests(unittest.TestCase):
         self.p = self.root / "研究 A"
         self.p.mkdir()
         self.ws.known.add(str(self.p))
-        self.uvdir = self.root/"Roaming/uv/python/cpython-3.10.8-windows-x86_64-none"
+        self.uvdir = self.root/"Roaming/uv/python"/("cpython-3.10.8-windows-x86_64-none" if WINDOWS else "cpython-3.10.8-linux-x86_64-gnu")
         self.managed = self.python(self.uvdir)
-        self.exe = self.uvdir/"python.exe"
-        self.tool = self.root/"tools/uv.exe"
+        self.exe = self.uvdir/("python.exe" if WINDOWS else VENV_PY)
+        self.tool = self.root/"tools"/("uv.exe" if WINDOWS else "uv")
         self.tool.parent.mkdir()
         self.tool.touch()
         self.ws.options["tools"] = {"uv":str(self.tool)}
 
     def python(self, path):
-        (path/"Lib/site-packages/demo-1.0.dist-info").mkdir(parents=True)
-        (path/"Lib/os.py").touch()
-        (path/"python.exe").touch()
+        (site_dir(path) / "demo-1.0.dist-info").mkdir(parents=True)
+        (site_dir(path).parent/"os.py").touch()
+        if WINDOWS:
+            (path/"python.exe").touch()
+        else:
+            (path/BIN).mkdir()
+            (path/VENV_PY).touch(mode=0o755)
         self.ws.known.add(str(path))
         self.ws.refresh()
         return self.ws.environment(inventory.environment_id(path))
 
     def venv(self, path, cfg, indexed=True):
-        (path/"Scripts").mkdir(parents=True)
-        (path/"Scripts/python.exe").touch()
+        (path/BIN).mkdir(parents=True)
+        (path/VENV_PY).touch(mode=0o755)
         (path/"pyvenv.cfg").write_text(cfg+"\nversion = 3.10.8\n", encoding="utf-8")
         if indexed:
             self.ws.known.add(str(path))
@@ -65,7 +70,7 @@ class InterpreterTests(unittest.TestCase):
         return interpreters.preview(self.ws, target or self.managed["id"])
 
     def test_match_path_not_just_version(self):
-        other = self.python(self.root/"Other")
+        other = self.python(self.root/"Other"/self.uvdir.name)
         self.venv(self.p/".venv", "home = "+other["path"])
         with self.assertRaises(ValueError):
             self.preview("3.10.8")
@@ -77,7 +82,7 @@ class InterpreterTests(unittest.TestCase):
         first = self.p/".venv"
         self.venv(first, "base-executable = "+str(self.exe))
         second = self.root/"next/venv"
-        second_id = self.venv(second, "home = "+str(first/"Scripts"))
+        second_id = self.venv(second, "home = "+str(first/BIN))
         self.ws.options["profiles"] = [{"id":second_id, "path":str(self.p)}]
         report = self.preview()
         self.assertEqual(sorted(x["depth"] for x in report["environments"]),[1,2])
@@ -113,6 +118,7 @@ class InterpreterTests(unittest.TestCase):
         self.ws.options["shared"] = self.managed["id"]
         self.assertTrue(self.preview()["blocked"])
 
+    @unittest.skipUnless(WINDOWS, "WinGet")
     def test_winget_requires_a_unique_code(self):
         target = self.python(self.root/"Python310")
         winget = self.root/"Local/Microsoft/WindowsApps/winget.exe"
@@ -148,7 +154,7 @@ class InterpreterTests(unittest.TestCase):
                 return subprocess.CompletedProcess(argv,0,stdout="ok")
             run.side_effect = pretend
             interpreters.remove(self.ws,data,lambda s:None)
-            self.assertTrue((self.root/"retired/python.exe").is_file())
+            self.assertTrue((self.root/"retired"/("python.exe" if WINDOWS else VENV_PY)).is_file())
             self.assertFalse(any(e["id"]==report["id"] for e in self.ws.data["envs"]))
 
     def test_cli_cancellation_and_gui_preview_do_not_remove(self):

@@ -1,4 +1,5 @@
 """Create a single shared environment via uv. Never install into the old one."""
+from layout import site_dir, VENV_PY
 from pathlib import Path
 import re
 import secrets
@@ -20,7 +21,7 @@ def union(ws, selected=None):
         if selected is not None and env["id"] not in selected:
             continue
         # Only Python distributions have a meaningful name in a Python package index.
-        site = Path(env["path"]) / "Lib/site-packages"
+        site = site_dir(env["path"])
         try:
             metadata = {norm(p.name.rsplit(".", 1)[0].split("-")[0]): p for p in site.iterdir()
                         if p.name.lower().endswith((".dist-info", ".egg-info"))}
@@ -66,7 +67,7 @@ def requirements(items, overrides):
 def plan(ws, env, data):
     uv = tool_path("uv", ws.options["tools"])
     if not uv:
-        raise ValueError("請先在「路徑管理」設定 uv.exe。")
+        raise ValueError("請先在「路徑管理」設定 uv。")
     if env["issue"] or env["kind"] == "venv":
         raise ValueError("請使用可用的獨立 Python 或 Conda 解譯器。")
     tag = data.get("tag") or secrets.token_hex(5)
@@ -94,12 +95,14 @@ def plan(ws, env, data):
     constraints = sorted({req for name in active for req in rules.get(name, []) if req.lower() != name})
     if constraints:
         specs += "\n".join(constraints) + "\n"
-    py = str(target / "Scripts/python.exe")
+    py = str(target / VENV_PY)
     backend = data.get("backend", "")
     if backend and not re.fullmatch(r"auto|cpu|cu[0-9]{2,3}", backend):
         raise ValueError("請檢查 PyTorch 後端。")
     torch_flags = ["--torch-backend", backend] if backend and "torch" in active else []
     if backend == runtime_upgrade.BACKEND and "torch" in active:
+        if not runtime_upgrade.WHEEL:
+            raise ValueError("No pinned GPU wheel for this platform.")
         # Neither uv 0.12 nor 0.14 accepts cu135 as a --torch-backend value.
         if env["version"].split(".")[:2] != runtime_upgrade.PYTHON.split(".")[:2]:
             raise ValueError("此 cu135 發行檔需要 Python 3.15。")

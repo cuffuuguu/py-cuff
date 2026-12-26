@@ -1,4 +1,5 @@
 """Build explicit argv for one verified environment at a time."""
+from layout import WINDOWS
 import os
 import re
 import shutil
@@ -20,6 +21,14 @@ LABELS = dict(install="安裝套件", upgrade="更新套件", remove="移除套�
 def tool_path(name, tools):
     if tools.get(name):
         return tools[name] if Path(tools[name]).is_file() else ""
+    if not WINDOWS:
+        if name == "uv":
+            candidates = (shutil.which("uv"), HOME/".local/bin/uv", HOME/".cargo/bin/uv")
+        else:
+            candidates = (os.environ.get("CONDA_EXE"), shutil.which("conda"),
+                          *(HOME / n / "bin/conda" for n in ("miniconda3","anaconda3","miniforge3","mambaforge")))
+        return next((str(p) for p in candidates if p and Path(p).is_absolute()
+                     and Path(p).is_file() and os.access(p, os.X_OK)), "")
     if name == "uv":
         if BUNDLED:
             return str(ROOT.parent / "runtime/uv.exe")
@@ -40,7 +49,7 @@ def build(env, data, tools=None):
     def cli(name):
         path = tool_path(name, tools or {})
         if not path:
-            raise ValueError(f"找不到 {name}.exe，請在「路徑管理」指定位置。")
+            raise ValueError(f"找不到 {name}，請在「路徑管理」指定位置。")
         return path
 
     action = data["action"]
@@ -49,8 +58,9 @@ def build(env, data, tools=None):
     if action == "create":
         target = Path(data["target"].strip())
         if (not target.is_absolute() or target.exists() or not target.parent.is_dir()
-                or not target.name or target.is_reserved() or target.name.endswith((".", " "))
-                or any(c in str(target)[2:] for c in '<>:"|?*') or ".." in target.parts):
+                or not target.name or ".." in target.parts
+                or (WINDOWS and (target.is_reserved() or target.name.endswith((".", " "))
+                                 or any(c in str(target)[2:] for c in '<>:"|?*')))):
             raise ValueError("請輸入尚不存在的完整資料夾路徑，上層目錄須已存在。")
         if data["kind"] == "conda":
             version = data["version"].strip()
@@ -72,6 +82,8 @@ def build(env, data, tools=None):
         if not NAME.fullmatch(data["name"]):
             raise ValueError("請輸入有效的套件名稱。")
         return cmd + [data["name"]]
+    if not WINDOWS and env["kind"] == "system" and action not in ("check", "export"):
+        raise ValueError("系統 Python 僅供檢視，請使用專案虛擬環境。")
     if action == "bootstrap":
         if env["kind"] == "conda":
             return [cli("conda"), "install", "--yes", "--prefix", root, "pip"]
@@ -134,10 +146,13 @@ def run(env, argv, on_output, export=False):
     if "--project" in argv:
         variables["UV_PROJECT_ENVIRONMENT"] = env["path"]
     base = Path(argv[0]).parent
-    if base.name.lower() == "scripts":
+    if not WINDOWS:
+        variables["PATH"] = os.pathsep.join([str(base), variables.get("PATH", "")])
+    elif base.name.lower() == "scripts":
         base = base.parent
-    variables["PATH"] = os.pathsep.join([str(base), str(base / "Library/bin"),
-                                         str(base / "Scripts"), variables.get("PATH", "")])
+    if WINDOWS:
+        variables["PATH"] = os.pathsep.join([str(base), str(base / "Library/bin"),
+                                            str(base / "Scripts"), variables.get("PATH", "")])
     with subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE if export else subprocess.STDOUT,
                           env=variables, cwd=str(Path(sys.executable).parent),

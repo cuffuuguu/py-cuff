@@ -15,6 +15,7 @@ import time
 import zipfile
 
 import discovery
+from layout import WINDOWS, VENV_PY, site_dir, standard_link
 from inventory import describe, environment_id, norm, packages, protected_source, shared_source
 from project_context import locate
 
@@ -219,7 +220,7 @@ def _safe_target(root, active=None):
         raise ValueError("環境已被替換，拒絕覆寫。")
     env = describe(target)
     if (not env or env["kind"] != "venv" or env["current"] or env["issue"]
-            or not (target / "Lib/site-packages").is_dir()
+            or not site_dir(target).is_dir()
             or any(target == p or target in p.parents for p in
                    (Path.cwd(), discovery.CACHE, discovery.ROOT, Path(sys.executable)))
             or protected_source(env, options, discovery.load("index.json", []))):
@@ -236,6 +237,9 @@ def _walk(folder):
         current = pending.pop()
         for path in current.iterdir():
             st = path.lstat()
+            if stat.S_ISLNK(st.st_mode) and standard_link(folder, path):
+                yield path, st
+                continue
             if (stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400
                     or path.name.lower() in (".git", ".hg", ".svn", "conda-meta")
                     or (path.name == "pyvenv.cfg" and current != folder)):
@@ -263,7 +267,14 @@ def _backup(root, data, target, label, *, automatic=False):
         with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=1,
                              strict_timestamps=False) as z:
             for path, st in _walk(target):
-                z.write(path, path.relative_to(target).as_posix())
+                name = path.relative_to(target).as_posix()
+                if stat.S_ISLNK(st.st_mode):
+                    entry = zipfile.ZipInfo(name)
+                    entry.create_system = 3
+                    entry.external_attr = st.st_mode << 16
+                    z.writestr(entry, os.fsencode(os.readlink(path)))
+                else:
+                    z.write(path, name)
                 if stat.S_ISREG(st.st_mode):
                     point["size"] += st.st_size
         with zipfile.ZipFile(archive) as z:
@@ -311,6 +322,33 @@ def ensure_checkpoint(root, target, *, allow_skip=False):
                     automatic=point.get("automatic", False), label=point["label"])
 
 
+def _extract(z, fresh):
+    if WINDOWS:
+        z.extractall(fresh)
+        return
+    # Extract ordinary files first. Never write through a restored symlink.
+    links, directories = [], []
+    for entry in z.infolist():
+        rel = Path(entry.filename)
+        if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+            raise ValueError("備份驗證失敗。")
+        mode = entry.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            links.append((fresh / rel, os.fsdecode(z.read(entry))))
+            continue
+        path = Path(z.extract(entry, fresh))
+        if entry.is_dir():
+            directories.append((path, mode & 0o777))
+        else:
+            path.chmod(mode & 0o777)
+    for path, dest in links:
+        path.symlink_to(dest)
+    if not all(standard_link(fresh, path) for path, _ in links):
+        raise ValueError("備份驗證失敗。")
+    for path, mode in reversed(directories):
+        path.chmod(mode)
+
+
 def _restore(root, target, archive, point):
     if _digest(archive) != point["digest"]:
         raise ValueError("備份驗證失敗。")
@@ -319,9 +357,9 @@ def _restore(root, target, archive, point):
     fresh, old = stage/"new", stage/"previous"
     try:
         with zipfile.ZipFile(archive) as z:
-            z.extractall(fresh)
+            _extract(z, fresh)
         if (not describe(fresh) or _versions(fresh) != point["baseline"]["local"]
-                or not (fresh / "Scripts/python.exe").is_file()):
+                or not (fresh / VENV_PY).is_file()):
             raise ValueError("備份驗證失敗。")
         _safe_target(root, point)
         target.rename(old)

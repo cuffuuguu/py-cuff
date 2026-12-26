@@ -1,4 +1,5 @@
 """Static project checks. Refuse automatic migration when requirements are ambiguous."""
+from layout import site_dir
 import sys
 import re
 from pathlib import Path
@@ -83,7 +84,7 @@ def check(folder, env):
     installed = {}
     parent = shared_source(env["path"])
     if parent:
-        if not (parent / "Lib/site-packages").is_dir():
+        if not (site_dir(parent)).is_dir():
             raise ValueError("共用套件來源已失效。")
         installed.update({norm(p["name"]):p["version"]
                           for p in packages(dict(path=str(parent), kind="venv"))})

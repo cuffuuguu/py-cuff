@@ -1,4 +1,5 @@
-"""Preview interpreter dependencies before using the owning Windows package manager."""
+"""Preview interpreter dependencies before using the owning package manager."""
+from layout import WINDOWS, BIN, PYTHON, UV, VENV_PY
 import hashlib
 import json
 import os
@@ -36,7 +37,7 @@ def _references(cfg):
         value = fields.get(name)
         if value and _local(value):
             p = Path(value)
-            if p.suffix.lower() == ".exe":
+            if p.suffix.lower() == ".exe" or (not WINDOWS and p.name.startswith("python") and p.parent.name=="bin"):
                 p = p.resolve().parent
             refs[_canonical(p)] = name
     return refs
@@ -87,14 +88,14 @@ def usage(ws, env):
     profiles = ws.options.get("profiles", [])
     known = {key(e["path"]):e for e in ws.data["envs"]}
     confirmed, possible, pins, graph = [], [], [], {}
-    ancestors = {root: 0, key(Path(root)/"Scripts"): 0}
+    ancestors = {root: 0, key(Path(root)/BIN): 0}
     for path in sorted(_roots(ws, profiles)):
         try:
             p = path.resolve()
             refs = _references(p/"pyvenv.cfg")
-            exe = p/"Scripts/python.exe"
+            exe = p/VENV_PY
             if exe.is_symlink():
-                refs[_canonical(exe.resolve().parent)] = "python.exe"
+                refs[_canonical(exe.resolve().parent)] = PYTHON
             graph[key(p)] = (p, refs)
         except (OSError, RuntimeError, ValueError):
             possible.append(dict(path=str(path), reason="無法讀取環境設定"))
@@ -108,7 +109,7 @@ def usage(ws, env):
             matched = next((r for r in refs if r in ancestors), None)
             if matched:
                 depth = ancestors[matched]+1
-                ancestors[location] = ancestors[key(p/"Scripts")] = depth
+                ancestors[location] = ancestors[key(p/BIN)] = depth
                 row = known.get(location, {})
                 confirmed.append(dict(id=environment_id(p), path=str(p), name=row.get("name",p.name),
                                       project=row.get("project",str(p.parent)), via=refs[matched], depth=depth))
@@ -116,7 +117,7 @@ def usage(ws, env):
     for location, (p, refs) in graph.items():
         if location in ancestors:
             continue
-        if not refs or not any(os.path.isfile(Path(d)/"python.exe") for d in refs):
+        if not refs or not any((Path(d)/PYTHON).is_file() or (not WINDOWS and (Path(d)/"python3").is_file()) for d in refs):
             ver = known.get(location, {}).get("version", "")
             if not ver or _matches(env["version"], ver):
                 possible.append(dict(path=str(p), reason="無法確認基底 Python"))
@@ -190,14 +191,17 @@ def _provider(env, tools):
     # Never match a bundled interpreter by just its basename or version.
     uvroot = Path(os.environ.get("UV_PYTHON_INSTALL_DIR") or ROAM/"uv/python")
     if (_local(str(uvroot)) and p.parent == uvroot.resolve()
-            and re.fullmatch(r"cpython-3\.\d+\.\d+-windows-(?:x86_64|aarch64|x86)-none", p.name)
+            and re.fullmatch(r"cpython-3\.\d+\.\d+-" + (r"windows-(?:x86_64|aarch64|x86)-none"
+                              if WINDOWS else r"linux-(?:x86_64|aarch64)-(?:gnu|musl)"), p.name)
             and p.name.split("-")[1] == env["version"]):
         uv = tool_path("uv", tools)
-        if (uv and Path(uv).is_absolute() and Path(uv).name.lower()=="uv.exe"
+        if (uv and Path(uv).is_absolute() and Path(uv).name.lower()==UV
                 and (tools.get("uv") or Path(uv).parent.resolve() != Path.cwd().resolve())):
             return "uv", [str(uv), "python", "uninstall", "--offline", "--no-config",
                           "--install-dir", str(p.parent), p.name]
         return "uv", []
+    if not WINDOWS:
+        return "system", []
     codes = _windows_codes(env)
     if len(codes) == 1:
         winget = LOCAL / "Microsoft/WindowsApps/winget.exe"
@@ -215,7 +219,7 @@ def select(ws, value):
         if e["kind"] != "system":
             continue
         if (value == e["id"] or value == e["version"] or value == _short(e["version"])
-                or (_local(value) and _canonical(value) in (key(e["path"]), key(e["exe"])))):
+                or (_local(value) and (key(value) == key(e["exe"]) or _canonical(value) == key(e["path"])))):
             matches.append(e)
     if len(matches) != 1:
         raise ValueError("找不到唯一安裝，請用 py-cuff python list 的 ID 或完整路徑。")
@@ -249,10 +253,10 @@ def preview(ws, ident):
         reasons.append("有環境無法確認來源，請先檢查。")
     if usage_info["pins"]:
         notes.append("版本檔只指定版本，未必指向此安裝。")
-    if any(_local(x) and key(x.strip('"')) in (key(root), key(root/"Scripts")) for x in os.get_exec_path()):
+    if any(_local(x) and key(x.strip('"')) in (key(root), key(root/BIN)) for x in os.get_exec_path()):
         notes.append("此安裝位於 PATH，移除後指令順序可能改變。")
     user_bin = ROAM / ("Python/Python" + _short(env["version"]).replace(".","")) / "Scripts"
-    if (user_bin / "uv.exe").is_file():
+    if WINDOWS and (user_bin / "uv.exe").is_file():
         notes.append("這個 Python 版本的使用者目錄內有 uv，移除後可能要重裝 uv。")
     st = Path(env["exe"]).stat()
     info = dict(id=env["id"],name=env["name"],version=env["version"],exe=env["exe"],path=env["path"],
@@ -270,7 +274,7 @@ def remove(ws, data, output=print):
         if report["blocked"]:
             raise ValueError(" ".join(report["blocked"]))
         if data.get("token") != report["token"] or data.get("confirmation") != report["exe"]:
-            raise ValueError("請重新檢查依賴並輸入完整的 python.exe 路徑。")
+            raise ValueError("請重新檢查依賴並輸入完整的 Python 執行檔路徑。")
         env = ws.environment(report["id"])
         _, argv = _provider(env,ws.options.get("tools",{}))
         if not argv or subprocess.list2cmdline(argv) != report["cmd"]:
@@ -281,7 +285,7 @@ def remove(ws, data, output=print):
             raise ValueError("快照驗證失敗，已取消清理。")
         ws.options.update(discovery.load("options.json",{}))
         if preview(ws, env["id"])["token"] != report["token"]:
-            raise ValueError("請重新檢查依賴並輸入完整的 python.exe 路徑。")
+            raise ValueError("請重新檢查依賴並輸入完整的 Python 執行檔路徑。")
         result = subprocess.run(argv, shell=False, cwd=str(Path(argv[0]).parent),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 encoding="utf-8",errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
@@ -314,7 +318,7 @@ def interactive_remove(ws, report, t=str):
     display(report,t)
     if report["blocked"]:
         raise ValueError("已阻止解除安裝。")
-    typed = input(t("輸入完整的 python.exe 路徑確認，Enter 取消")+" ").strip().strip('"')
+    typed = input(t("輸入完整的 Python 執行檔路徑確認，Enter 取消")+" ").strip().strip('"')
     if typed:
         remove(ws, dict(report,confirmation=typed))
         print(t("解除安裝完成。"))

@@ -1,3 +1,4 @@
+from layout import BIN, WINDOWS, VENV_PY, site_dir
 import os
 from pathlib import Path
 import sys
@@ -46,10 +47,10 @@ class Tests(unittest.TestCase):
         self.e = next(e for e in self.ws.data["envs"] if Path(e["path"]) == self.a)
 
     def make(self, path):
-        (path / "Scripts").mkdir(parents=True)
-        (path / "Scripts/python.exe").touch()
+        (path / BIN).mkdir(parents=True)
+        (path / VENV_PY).touch(mode=0o755)
         (path / "pyvenv.cfg").write_text("uv = 1\nversion = 3.10.8\n")
-        dist = path / "Lib/site-packages/sample_pkg-1.0.dist-info"
+        dist = site_dir(path) / "sample_pkg-1.0.dist-info"
         dist.mkdir(parents=True)
         (dist / "RECORD").write_text("sample.py,,\n../outside,,\n")
         (dist.parent / "sample.py").write_text("pass")
@@ -66,19 +67,19 @@ class Tests(unittest.TestCase):
             self.assertIn("--offline", cmd)
             self.assertEqual(cmd[cmd.index("--python") + 1], self.e["exe"])
             dest = Path(cmd[-1])
-            (dest / "Scripts").mkdir()
-            (dest / "Scripts/python.exe").touch()
-            (dest / "Lib/site-packages").mkdir(parents=True)
+            (dest / BIN).mkdir()
+            (dest / VENV_PY).touch(mode=0o755)
+            (site_dir(dest)).mkdir(parents=True)
             (dest / "pyvenv.cfg").write_text("uv = 1\nversion_info = 3.10.8\n")
 
         with patch("operations.tool_path", return_value="uv.exe"), patch("subprocess.run", create):
             result = project_context.shared_venv(self.ws, root)
         child = root / ".venv"
-        self.assertEqual(Path(result["python"]), child / "Scripts/python.exe")
+        self.assertEqual(Path(result["python"]), child / VENV_PY)
         self.assertEqual(inventory.shared_source(child), self.a)
         self.assertEqual(inventory.packages(inventory.describe(child)), [])
         compatibility.check(root, inventory.describe(child))
-        (child / "Lib/site-packages/sample_pkg-2.0.dist-info").mkdir()
+        (site_dir(child) / "sample_pkg-2.0.dist-info").mkdir()
         with self.assertRaises(ValueError):
             compatibility.check(root, inventory.describe(child))
         with self.assertRaises(ValueError):
@@ -150,11 +151,11 @@ class Tests(unittest.TestCase):
     def test_purge_conda_only_uses_named_prefix(self):
         import subprocess
         target = self.root / "conda/envs/test-env"
-        for folder in ["conda-meta","Lib/site-packages","Scripts"]:
+        for folder in ["conda-meta",site_dir(target).relative_to(target),BIN]:
             (target / folder).mkdir(parents=True,exist_ok=True)
         (target / "conda-meta/history").touch()
         (target / "conda-meta/python-3.10.2-build0.json").write_text("{}")
-        (target / "python.exe").touch()
+        (target / ("python.exe" if WINDOWS else "bin/python")).touch(mode=0o755)
         self.ws.data = workspace.collect([target])
         def simulate(cmd, **kwargs):
             self.assertEqual(cmd[1:5], ["env", "remove", "--prefix", str(target)])
@@ -242,7 +243,7 @@ class Tests(unittest.TestCase):
         with patch.dict(sys.modules, {"send2trash":SimpleNamespace(send2trash=recycle)}):
             with patch.object(cleanup, "record", return_value=None), self.assertRaises(ValueError):
                 cleanup.retire(self.ws, self.e, args)
-            (self.b / "Lib/site-packages/extra-1.dist-info").mkdir()
+            (site_dir(self.b) / "extra-1.dist-info").mkdir()
             with self.assertRaises(ValueError):
                 cleanup.retire(self.ws, self.e, args)
             (self.b / "pyvenv.cfg").write_text("version = 3.12.0\n")
@@ -250,7 +251,6 @@ class Tests(unittest.TestCase):
                 cleanup.validate(self.ws, self.e)
             recycle.assert_not_called()
 
-    @unittest.skipUnless(os.name == "nt", "Windows venv layout")
     def test_run_project_before_and_after_retiring_venv(self):
         from types import SimpleNamespace
         import launcher
@@ -259,14 +259,14 @@ class Tests(unittest.TestCase):
         project = self.root / "training"
         old, keep = project / ".venv", self.root / "vision"
         for folder in (old, keep):
-            venv.EnvBuilder(with_pip=False).create(folder)
-            site = folder / "Lib/site-packages"
+            venv.EnvBuilder(with_pip=False, symlinks=not WINDOWS).create(folder)
+            site = site_dir(folder)
             (site / "model-1.0.dist-info").mkdir()
             (site / "model.py").write_text("def infer(x): return 2 * x")
         (project / "requirements.txt").write_text("model==1.0")
         script = project / "train.py"
         script.write_text("import model; assert model.infer(3) == 6")
-        subprocess.run([str(old / "Scripts/python.exe"), str(script)], check=True)
+        subprocess.run([str(old / VENV_PY), str(script)], check=True)
         with patch.object(workspace, "candidates", return_value=[]):
             project_context.resolve(project, str(keep))
             app = App()
@@ -303,24 +303,24 @@ class Tests(unittest.TestCase):
         envs = self.ws.data["envs"]
         result = storage.audit(envs, "sample-pkg", "1.0", True)
         self.assertEqual((result["verified"], result["shared"]), (4, 0))
-        (self.b / "Lib/site-packages/sample.py").write_bytes(b"else")
+        (site_dir(self.b) / "sample.py").write_bytes(b"else")
         self.assertEqual(storage.audit(envs, "sample-pkg", "1.0", True)["verified"], 0)
         with self.assertRaises(InterruptedError):
             storage.audit(envs, "sample-pkg", "1.0", True, lambda:True)
 
     def test_existing_hardlink_not_double_counted(self):
-        file_a = self.a / "Lib/site-packages/linked"
+        file_a = site_dir(self.a) / "linked"
         file_a.write_bytes(b"already shared")
-        os.link(file_a, self.b / "Lib/site-packages/linked")
+        os.link(file_a, site_dir(self.b) / "linked")
         for folder in (self.a, self.b):
-            (folder / "Lib/site-packages/sample_pkg-1.0.dist-info/RECORD").write_text("linked,,\n")
+            (site_dir(folder) / "sample_pkg-1.0.dist-info/RECORD").write_text("linked,,\n")
         result = storage.audit(self.ws.data["envs"], "sample-pkg", "1.0", True)
         self.assertEqual(result["shared"], len(b"already shared"))
         self.assertEqual(result["verified"], 0)
 
     def test_backend_guard(self):
         for root, version in ((self.a,"cu118"),(self.b,"cpu")):
-            (root / ("Lib/site-packages/torch-2.0+" + version + ".dist-info")).mkdir()
+            (site_dir(root) / ("torch-2.0+" + version + ".dist-info")).mkdir()
         self.ws.revision = 0
         self.ws.options["shared"] = inventory.describe(self.b)["id"]
         self.assertFalse(research.reuse_options(self.ws, self.e["id"]))
@@ -334,7 +334,7 @@ class Tests(unittest.TestCase):
         ident = self.e["id"]
         self.assertEqual(research.reuse_options(self.ws, ident)[0]["match"], 1)
         snap = records.snapshot(self.e, self.p, "", "test")
-        (self.a / "Lib/site-packages/torch-2.6.0+cu124.dist-info").mkdir()
+        (site_dir(self.a) / "torch-2.6.0+cu124.dist-info").mkdir()
         report = research.compare(self.ws, dict(key=snap["key"], target=ident))
         self.assertEqual(report["new"]["backend"], "cu124")
         self.assertEqual(report["old"]["torch"], "")
@@ -342,8 +342,8 @@ class Tests(unittest.TestCase):
         self.assertFalse(research.reuse_options(self.ws, ident))
 
     def test_scoped_plan_and_native_flags(self):
-        (self.a / "Lib/site-packages/torch-2.0+cu118.dist-info").mkdir()
-        (self.b / "Lib/site-packages/unrelated-4.dist-info").mkdir()
+        (site_dir(self.a) / "torch-2.0+cu118.dist-info").mkdir()
+        (site_dir(self.b) / "unrelated-4.dist-info").mkdir()
         (self.p / "requirements.txt").write_text("new-lib>=1\n")
         (self.p / "constraints.txt").write_text("not-a-dependency<1\n")
         (self.p / ".python-version").write_text("3.10")
@@ -365,7 +365,7 @@ class Tests(unittest.TestCase):
     def test_ui(self):
         self.assertEqual(translate("共用超集合"), "Shared environment")
 
-    def test_only_matching_stable_windows_gpu_wheels(self):
+    def test_only_matching_stable_gpu_wheels(self):
         index = " ".join([
             "torch-2.9.0+cu135-cp315-cp315-win_amd64.whl",
             "torch-2.16.1%2Bcu135-cp315-cp315-win_amd64.whl",
@@ -374,6 +374,7 @@ class Tests(unittest.TestCase):
             "torch-2.17.0+cu132-cp315-cp315-win_amd64.whl",
             "torch-2.17.0+cu135-cp315-cp315-linux_x86_64.whl",
         ])
+        index = index.replace("win_amd64", runtime_upgrade.WHEEL_PLATFORM)
         self.assertEqual(updates.parse("wheel", index), "2.16.1")
         self.assertEqual(updates.parse("python", "Latest Python 3 Release - <b>Python 3.15.3</b>"), "3.15.3")
         with self.assertRaises(ValueError):
@@ -446,7 +447,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("aiRuntime", self.ws.options)
 
     def test_cuda_backend_with_no_uv_flag_support(self):
-        (self.a / "Lib/site-packages/torch-2.16.0+cu135.dist-info").mkdir()
+        (site_dir(self.a) / "torch-2.16.0+cu135.dist-info").mkdir()
         base = dict(version="3.15.3", exe=sys.executable, kind="system", issue="")
         with patch.object(shared_env, "tool_path", return_value="uv.exe"):
             plan = shared_env.plan(self.ws, base, dict(backend="cu135"))
@@ -467,6 +468,7 @@ class Tests(unittest.TestCase):
         self.assertFalse(project_context.project(sub, self.e["exe"], {})["python"])
         self.assertEqual(before, set(sub.iterdir()))
 
+    @unittest.skipUnless(WINDOWS, "Windows-specific integration")
     def test_install_preserves_user_path(self):
         original = "%USERPROFILE%/bin;custom;."
         bin_path = self.root / "py-cuff/bin"
@@ -483,7 +485,7 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             project_context.resolve(self.p)
 
-    @unittest.skipUnless(os.name == "nt", "Windows launchers")
+    @unittest.skipUnless(operations.tool_path("uv", {}), "Needs uv")
     def test_new_projects_share_one_offline_runtime(self):
         import subprocess
         import launcher
@@ -503,20 +505,26 @@ class Tests(unittest.TestCase):
                 launcher.main(["--project", str(b)])
             other, _ = project_context.resolve(b)
             self.assertNotEqual(str(selected), other["exe"])
-            self.assertEqual(selected, a / ".venv/Scripts/python.exe")
+            self.assertEqual(selected, a / ".venv" / VENV_PY)
             self.assertEqual(inventory.shared_source(a / ".venv"), inventory.shared_source(b / ".venv"))
             self.assertIsNotNone(inventory.shared_source(a / ".venv"))
             with self.assertRaises(SystemExit) as result:
                 launcher.main(["--project", str(a), "run", "-c", "import sys;sys.exit(7)"])
             self.assertEqual(result.exception.code, 7)
 
+    def test_diagnostics_without_python_or_pip_on_path(self):
+        report = diagnostics.report({"PATH": str(self.root)}, ({}, {}))
+        self.assertEqual(report["commands"]["python"], [])
+        self.assertEqual(report["commands"]["pip"], [])
+        self.assertTrue(any(item["name"] == "python" for item in report["issues"]))
+
     def test_diagnostics_scope_and_resolution(self):
-        a, b = self.a / "Scripts", self.b / "Scripts"
-        (b / "pip.exe").touch()
+        a, b = self.a / BIN, self.b / BIN
+        (b / ("pip.exe" if WINDOWS else "pip")).touch(mode=0o755)
         values = dict(PATH=os.pathsep.join(map(str, [a,b,a])), VIRTUAL_ENV=str(self.b),
                       CUDA_PATH=str(self.root), PYTHONPATH=str(self.root), PIP_INDEX_URL="private")
         r = diagnostics.report(values, ({"PYTHONPATH":"user"}, {"PYTHONPATH":"machine"}))
-        self.assertEqual(r["commands"]["python"][0], str(a / "python.exe"))
+        self.assertEqual(r["commands"]["python"][0], str(a / ("python.exe" if WINDOWS else "python")))
         issues = {msg["name"] for msg in r["issues"]}
         self.assertTrue({"PATH #3","pip","VIRTUAL_ENV","CUDA_PATH","PYTHONPATH"} <= issues)
         self.assertNotIn("private", str(r))
@@ -538,7 +546,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(app.api("language", {"lang":"en"}), "en")
         self.assertEqual(discovery.load("options.json", {})["lang"], "en")
 
-    @unittest.skipUnless(os.name == "nt" and operations.tool_path("uv", {}), "Needs Windows uv")
+    @unittest.skipUnless(operations.tool_path("uv", {}), "Needs uv")
     def test_real_uv_offline(self):
         # Generate a private test wheel. No index, network or user environments.
         for version in ("1.0","2.0"):

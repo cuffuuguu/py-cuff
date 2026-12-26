@@ -1,5 +1,7 @@
-"""Side-by-side Windows x64 Python, PyTorch and CUDA releases. No driver changes."""
+"""Side-by-side Windows and Linux Python, PyTorch and CUDA releases. No driver changes."""
 import json
+import platform
+from layout import WINDOWS, VENV_PY, NVCC, UV as UV_COMMAND
 import os
 from pathlib import Path
 import re
@@ -9,7 +11,7 @@ import subprocess
 from inventory import LOCAL, describe
 from operations import tool_path
 
-# Stable Windows releases checked against python.org, PyPI and the official torch wheel index.
+# Stable releases checked against python.org, PyPI and the official torch wheel index.
 PYTHON = "3.15.3"
 TORCH = "2.16.0"
 CUDA = "13.5.1"
@@ -20,13 +22,21 @@ PYPI = "https://pypi.org/simple"
 BASE = LOCAL / "py-cuff"
 NAME = f"ai-py{PYTHON}-torch{TORCH}-{BACKEND}-{CUDA}"
 ENV = BASE / "envs" / NAME
-PY = BASE / "python" / f"cpython-{PYTHON}-windows-x86_64-none" / "python.exe"
-EXE = ENV / "Scripts/python.exe"
+ARCH = platform.machine().lower()
+PY = (BASE / "python" / f"cpython-{PYTHON}-windows-x86_64-none" / "python.exe" if WINDOWS else
+      BASE / "python" / f"cpython-{PYTHON}-linux-{ARCH}-gnu" / "bin/python3")
+EXE = ENV / VENV_PY
 TOOLS = BASE / "toolkits" / CUDA
 KIT = TOOLS / "nvidia/cu13"
-MANAGER = BASE / "tools" / ("uv-" + UV) / "bin/uv.exe"
+MANAGER = BASE / "tools" / ("uv-" + UV) / "bin" / UV_COMMAND
+WHEEL_PLATFORM = "win_amd64" if WINDOWS else f"manylinux_2_28_{ARCH}"
+if not WINDOWS:
+    TORCH_SHA256 = {
+        "x86_64": "0929f609feb2bec4af94d0dea165c85bb60a59c89e345df6376a131c9f6ee5eb",
+        "aarch64": "3ec587ae570aa7d0c4270289b81dbde1c8e4a5c7422edb0c8171e337e96817d8",
+    }.get(ARCH, "")
 WHEEL = (f"https://download-r2.pytorch.org/whl/{BACKEND}/torch-{TORCH}%2B{BACKEND}"
-         f"-cp315-cp315-win_amd64.whl#sha256={TORCH_SHA256}")
+         f"-cp315-cp315-{WHEEL_PLATFORM}.whl#sha256={TORCH_SHA256}") if TORCH_SHA256 else ""
 
 
 def plan():
@@ -54,8 +64,10 @@ def run(argv, output, variables=None, cwd=None):
 
 
 def provision(output, tools):
-    if os.name != "nt" or os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() != "AMD64":
-        raise ValueError("Requires Windows x64.")
+    if not WHEEL or (WINDOWS and os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() != "AMD64"):
+        raise ValueError("GPU installation requires Windows x64 or Linux x86_64/aarch64.")
+    if not WINDOWS and platform.libc_ver()[0] != "glibc":
+        raise ValueError("The pinned PyTorch GPU wheel requires glibc.")
     BASE.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(BASE).free < 12 * 1024**3:
         raise ValueError("At least 12 GiB of free disk space is required for installation.")
@@ -64,10 +76,10 @@ def provision(output, tools):
     if not MANAGER.exists():
         uv = tool_path("uv", tools)
         if not uv:
-            raise ValueError("請先在「路徑管理」設定 uv.exe。")
+            raise ValueError("請先在「路徑管理」設定 uv。")
         run([uv, *install, "--target", MANAGER.parent.parent, "uv==" + UV], output)
     if not PY.is_file():
-        run([MANAGER, "python", "install", "--no-bin", "--no-registry", "--no-config",
+        run([MANAGER, "python", "install", "--no-bin", *(["--no-registry"] if WINDOWS else []), "--no-config",
              "--install-dir", BASE / "python", PYTHON], output)
     if not ENV.exists():
         run([MANAGER, "venv", "--offline", "--no-config", "--no-project", "--python", PY, ENV], output)
@@ -120,7 +132,7 @@ def verify(output):
     result = check_torch(output)
     if not (TOOLS / f"cuda_toolkit-{CUDA}.dist-info/METADATA").is_file() or not (KIT / "include/cuda_runtime.h").is_file():
         raise ValueError("Incomplete NVIDIA Toolkit. Run py-cuff upgrade --apply.")
-    nvcc = run([KIT / "bin/nvcc.exe", "--version"], output)
+    nvcc = run([KIT / "bin" / NVCC, "--version"], output)
     match = re.search(r"release ([\d.]+), V([\d.]+)", nvcc)
     if not match or not CUDA.startswith(match[1]+"."):
         raise ValueError("CUDA Toolkit version mismatch.")

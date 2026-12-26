@@ -1,4 +1,5 @@
 """Read-only, allow-listed diagnostics. Never execute discovered programs."""
+from layout import WINDOWS, BIN, NVCC
 import os
 from pathlib import Path
 import sys
@@ -44,6 +45,9 @@ def inspect_paths(values):
     warnings, seen = [], set()
     extensions = tuple(ext.lower() for ext in values.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";")
                        if ext.lower() in (".com",".exe",".bat",".cmd"))
+    if not WINDOWS:
+        extensions = ("",)
+        found.update(python3=[], pip3=[])
     for i, folder in enumerate(locations(values.get("PATH", "")), 1):
         label = f"PATH #{i}"
         path = Path(folder)
@@ -60,10 +64,10 @@ def inspect_paths(values):
         if not os.path.isdir(path):
             warnings.append((label, "無法存取", folder))
             continue
-        for name in COMMANDS:
+        for name in found:
             for ext in extensions:
                 command = path / (name+ext)
-                if os.path.isfile(command):
+                if command.is_file() and (WINDOWS or os.access(command, os.X_OK)):
                     found[name].append(str(command))
     return found, warnings
 
@@ -73,9 +77,9 @@ def report(values=None, scopes=None):
     user, machine = persistent() if scopes is None else scopes
     commands, warnings = inspect_paths(env)
     def first(name):
-        return Path(commands[name][0]) if commands[name] else None
+        return Path(commands[name][0]) if commands.get(name) else None
 
-    python, pip, nvcc = first("python"), first("pip"), first("nvcc")
+    python, pip, nvcc = first("python") or first("python3"), first("pip") or first("pip3"), first("nvcc")
     if not python:
         warnings.append(("python", "未在 PATH 找到", ""))
     else:
@@ -83,7 +87,7 @@ def report(values=None, scopes=None):
             warnings.append(("python", "Windows 應用程式別名優先", str(python)))
         if pip and pip.parent not in (python.parent, python.parent / "Scripts"):
             warnings.append(("pip", "與 Python 路徑不一致，建議使用 python -m pip", str(pip)))
-        for k, subdir in (("VIRTUAL_ENV","Scripts"), ("CONDA_PREFIX","")):
+        for k, subdir in (("VIRTUAL_ENV",BIN), ("CONDA_PREFIX","" if WINDOWS else BIN)):
             if env.get(k) and python.parent != Path(env[k]) / subdir:
                 warnings.append((k, "與優先 Python 不一致", str(python)))
 
@@ -112,12 +116,12 @@ def report(values=None, scopes=None):
                     warnings.append((k,"無法存取",p))
     for k in ("CUDA_PATH", "CUDA_HOME"):
         if env.get(k):
-            expected = Path(env[k]) / "bin/nvcc.exe"
+            expected = Path(env[k]) / "bin" / NVCC
             if not nvcc or key(nvcc) != key(expected):
                 warnings.append((k, "與優先 nvcc 不一致", str(expected)))
     return dict(commands=commands, variables=variables, launcher=sys.executable,
                 issues=[dict(name=k, message=m, path=p) for k,m,p in warnings],
-                pathScopes={"user":user.get("Path",""), "machine":machine.get("Path","")})
+                pathScopes={"process":env.get("PATH", ""), "user":user.get("Path",""), "machine":machine.get("Path","")})
 
 
 def display(data, t=str):

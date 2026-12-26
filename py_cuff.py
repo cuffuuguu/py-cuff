@@ -1,4 +1,5 @@
 """py-cuff • loopback-only launcher, Python 3.9+, standard library."""
+from layout import WINDOWS, UV
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -67,7 +68,7 @@ class App:
                 with self.ws.lock:
                     return interpreters.preview(self.ws, env["id"])
             if data.get("confirmation") != env["exe"] or not data.get("token"):
-                raise ValueError("請重新檢查依賴並輸入完整的 python.exe 路徑。")
+                raise ValueError("請重新檢查依賴並輸入完整的 Python 執行檔路徑。")
             label, path = "解除安裝 Python", env["path"]
             cmd = "py-cuff python remove " + env["id"]
         elif action == "shared":
@@ -82,7 +83,7 @@ class App:
             argv = build(env, data, self.ws.options["tools"])
             # Reuse the local cache on future uv installs into this volume.
             if (self.ws.options.get("sharedSettings", {}).get("local")
-                    and Path(argv[0]).name.lower() == "uv.exe"
+                    and Path(argv[0]).name.lower() == UV
                     and Path(env["path"]).drive.lower() == CACHE.drive.lower()
                     and action in ("sync","add","drop","install","upgrade")):
                 argv.extend(["--cache-dir", str(CACHE / "uv-cache"), "--link-mode", "hardlink"])
@@ -320,36 +321,53 @@ class App:
                         value = data.get(tool, "").strip().strip('"')
                         if value:
                             p = Path(value)
-                            if not p.is_absolute() or not p.is_file() or p.name.lower() != tool + ".exe":
-                                raise ValueError(f"請指定有效的 {tool}.exe 完整路徑。")
+                            if not p.is_absolute() or not p.is_file() or p.name.lower() != tool + (".exe" if WINDOWS else "") or not os.access(p, os.X_OK):
+                                raise ValueError(f"請指定有效的 {tool} 完整路徑。")
                             tools[tool] = str(p)
                     ws.options["tools"] = tools
                 save("options.json", ws.options)
                 return ws.snapshot()
         if name == "browse":
-            import tkinter as tk
-            from tkinter import filedialog
-            root = tk.Tk()
+            if not WINDOWS and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+                raise ValueError("請直接輸入完整路徑。")
+            try:
+                import tkinter as tk
+                from tkinter import filedialog
+            except ImportError as exc:
+                raise ValueError("請直接輸入完整路徑。") from exc
+            try:
+                root = tk.Tk()
+            except tk.TclError as exc:
+                raise ValueError("請直接輸入完整路徑。") from exc
             root.withdraw()
             root.attributes("-topmost", True)
             try:
-                return filedialog.askdirectory(parent=root, title="選擇資料夾").replace("/", "\\")
+                directory = filedialog.askdirectory(parent=root, title="選擇資料夾")
+                return directory.replace("/", "\\") if WINDOWS else directory
             finally:
                 root.destroy()
         if name in ("folder", "edit", "variables"):
-            system = Path(os.environ["SYSTEMROOT"]) / "System32"
+            system = Path(os.environ.get("SYSTEMROOT", "/usr")) / "System32"
+            if not WINDOWS and name == "variables":
+                raise ValueError("請在終端機調整環境變數。")
             if name == "variables":
                 subprocess.Popen([str(system / "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"], cwd=system)
             elif name == "edit":
                 p = data["path"]
                 if not any(f["path"] == p for f in ws.data["configs"]) or not Path(p).is_file():
                     raise ValueError("檔案已移動，請重新整理。")
-                subprocess.Popen([str(system / "notepad.exe"), p])
+                if WINDOWS:
+                    subprocess.Popen([str(system / "notepad.exe"), p])
+                else:
+                    subprocess.Popen(["xdg-open", p])
             else:
                 p = Path(data["path"])
                 if not p.is_absolute() or not p.is_dir() or str(p).startswith("\\\\"):
                     raise ValueError("找不到本機資料夾。")
-                os.startfile(str(p))
+                if WINDOWS:
+                    os.startfile(str(p))
+                else:
+                    subprocess.Popen(["xdg-open", str(p)])
             return {}
         raise ValueError("無效的請求。")
 

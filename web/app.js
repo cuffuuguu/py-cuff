@@ -31,7 +31,8 @@ const ib=(act,title,ico,value='')=>`<button class="ib" data-act="${act}" data-va
 const badge=k=>`<span class="badge ${k}">${labels[k]||esc(k)}</span>`;
 const toolIcon=k=>`<span class="tile ${k}">${icon(k==='venv'?'layers':k==='project'?'folder':k,22)}</span>`;
 const dim=x=>`<div class="dim clip" title="${esc(x)}">${esc(x)}</div>`;
-const parent=p=>p.slice(0,p.lastIndexOf('\\'))||p, base=p=>p.split('\\').pop();
+const sep=()=>S.windows?'\\':'/';
+const parent=p=>p.slice(0,p.lastIndexOf(sep()))||p, base=p=>p.split(sep()).pop();
 const fmt=t=>new Date(t*1000).toLocaleString('zh-TW',{hour12:false,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':(n/1024).toFixed(1)+' KiB';
 const drawer=$('#drawer'),modal=$('#modal');
@@ -80,7 +81,7 @@ function chrome(){
  $('#pins').innerHTML=`<h4>${icon('pin',15)} 已釘選</h4>`+(pinned.length?pinned.map(e=>btn('details',e.name,e.tool==='venv'?'layers':e.tool,e.id)).join(''):'<p>在環境中點選圖釘<br>即可快速開啟</p>');
  $('#host').innerHTML=icon('pc',21)+`<div><b>${esc(S.host)}</b><small><i></i>本機連線</small></div>`;
  const buttons={home:btn('scan','掃描環境','scan')+btn('create','建立環境','plus')+btn('profile','連結專案','route','','primary'),records:'',shared:'',cuda:btn('terminal','選擇環境與 Toolkit','terminal','','primary'),
- files:btn('scan','掃描資料夾','scan'),path:btn('variables','Windows 環境變數','edit')+btn('tools','指定工具路徑','route','','primary'),
+ files:btn('scan','掃描資料夾','scan'),path:(S.windows?btn('variables','Windows 環境變數','edit'):'')+btn('tools','指定工具路徑','route','','primary'),
  dupes:btn('cleanPreview','清理預演','check')+btn('recheck','重新比對','reload'),jobs:''};
  $('header').innerHTML=`<h1>${pages[page][1]}</h1>${btn('language',english?'繁中':'EN','','','language')}${ib('refresh','重新讀取已知位置','reload')}${buttons[page]}`;
  const counts=S.envs.length, bad=S.envs.filter(e=>e.issue).length;
@@ -108,7 +109,7 @@ function home(){
  }).join('');
 }
 function pathRow(l,p){
- return `<div class="line"><div class="grow"><b>${esc(l)}</b>${dim(p||'未找到')}</div>${p?ib('copy','複製','copy',p)+ib('folder','開啟所在資料夾','folder',/\.exe$/i.test(p)?parent(p):p):''}</div>`;
+ return `<div class="line"><div class="grow"><b>${esc(l)}</b>${dim(p||'未找到')}</div>${p?ib('copy','複製','copy',p)+ib('folder','開啟所在資料夾','folder',(/\.exe$/i.test(p)||(!S.windows&&/\/(?:python[\d.]*|pip[\d.]*|uvx?|conda|nvcc|py-cuff)$/.test(p)))?parent(p):p):''}</div>`;
 }
 function render(){
  let html='';
@@ -122,7 +123,7 @@ function render(){
  }
  if(page==='path'){
   const rows=S.paths.filter(p=>(filter==='all'||filter==='異常'&&(p.duplicate||p.issue)||filter==='Python 相關'&&p.commands.length)&&hit(p.path,...p.commands));
-  html=(doctor?doctorPage(doctor):'')+'<h3>工具執行檔<small>本工具實際使用的位置</small></h3>'+Object.entries(S.resolved).map(([k,p])=>pathRow(k+'.exe',p)).join('')+
+  html=(doctor?doctorPage(doctor):'')+'<h3>工具執行檔<small>本工具實際使用的位置</small></h3>'+Object.entries(S.resolved).map(([k,p])=>pathRow(k+(S.windows?'.exe':''),p)).join('')+
    '<h3>PATH 搜尋順序<small>啟動時的快照，修改後請重開 py-cuff</small></h3>'+rows.map(p=>`<div class="line"><small>#${p.order}</small><div class="grow"><div class="wrap">${esc(p.path)}</div><span class="muted">${esc(p.commands.join('　'))}</span></div><span class="warn">${p.duplicate?'重複 ':''}${p.issue}</span>${rowActions(p.path)}</div>`).join('');
  }
  if(page==='dupes')html=duplicatePage();
@@ -168,7 +169,7 @@ function profileRows(){
 }
 function gpuPage(){
  const r=gpu.release, saved=S.aiRuntime?.path===r.path?S.aiRuntime:null;
- return `<div class="lab"><div class="caps">WINDOWS x64 / NVIDIA</div>
+ return `<div class="lab"><div class="caps">${S.windows?'WINDOWS x64':'LINUX'} / NVIDIA</div>
  <h2>Python ${esc(r.python)} · PyTorch ${esc(r.torch)} + ${esc(r.backend)}</h2>
  <p>CUDA Toolkit ${esc(r.cuda)} ${saved?' · '+esc(saved.gpu)+' · '+(S.shared===saved.id?'新專案預設環境':'已登錄'):''}</p>
  <div class="bar">${btn('runtime-install','並存安裝 GPU 環境','plus','','soft')}${saved?btn('runtime-check','驗證 GPU 環境','check')+btn('details','檢視環境','arrow',saved.id):''}</div></div>`+
@@ -336,7 +337,7 @@ async function action(a,v,el){
  case 'copy':await navigator.clipboard.writeText(v);return toast('已複製路徑');
  case 'folder':case 'edit':case 'variables':await api(a,{path:v});return;
  case 'browse':{
-  const path=await api('browse');if(path)$('#folder').value=path+(document.querySelector('#kind')?'\\.venv':'');return;
+  const path=await api('browse');if(path)$('#folder').value=path+(document.querySelector('#kind')?sep()+'.venv':'');return;
  }
  case 'scan':
   openDlg(modal,'掃描環境與設定檔',field('掃描範圍',folderInput('','留空掃描所有本機固定磁碟'))+
@@ -344,7 +345,7 @@ async function action(a,v,el){
  case 'startScan':await api('scan',{path:$('#folder').value});modal.close();scanActive=true;return poll();
  case 'stop':await api('stop');return;
  case 'tools':
-  openDlg(modal,'工具執行檔', ['uv','conda'].map(k=>field(k+'.exe',input(k,S.resolved[k]||'未找到',S.tools[k]))).join('')+'<p class="note">只影響 py-cuff。留空使用自動偵測的位置。</p>',ok('saveTools','儲存'));return;
+  openDlg(modal,'工具執行檔', ['uv','conda'].map(k=>field(k+(S.windows?'.exe':''),input(k,S.resolved[k]||'未找到',S.tools[k]))).join('')+'<p class="note">只影響 py-cuff。留空使用自動偵測的位置。</p>',ok('saveTools','儲存'));return;
  case 'saveTools':S=await api('tools',{uv:$('#uv').value,conda:$('#conda').value});modal.close();return go(page,true);
  case 'profile':case 'kit':case 'terminal':return setup(a,v);
  case 'saveProfile':S=await api('profile',{path:$('#folder').value,id:$('#eid').value,toolkit:$('#kit').value});modal.close();drawer.close();return go('home');
@@ -357,7 +358,7 @@ async function action(a,v,el){
  case 'measure':return measure(v);
  case 'create':
   openDlg(modal,'建立環境',field('建立方式','<select id="kind"><option value="uv">uv venv</option><option value="venv">Python venv</option><option value="conda">Conda</option></select>')+
-  field('新環境的完整路徑',folderInput(v?v+'\\.venv':'','選擇專案目錄，預設使用 .venv'))+
+  field('新環境的完整路徑',folderInput(v?v+sep()+'.venv':'','選擇專案目錄，預設使用 .venv'))+
   envSelect(S.envs.find(e=>e.name==='Python310')?.id||S.envs.find(e=>e.current)?.id)+field('Conda Python 版本',input('ver','3.12','3.12')),ok('createPreview','預覽指令'));
   $('#kind').onchange=()=>{$('#eid').parentElement.hidden=$('#kind').value==='conda';$('#ver').parentElement.hidden=$('#kind').value!=='conda'};
   if(!S.resolved.uv)$('#kind').value='venv';$('#kind').onchange();return;

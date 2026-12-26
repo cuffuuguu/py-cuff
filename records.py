@@ -1,4 +1,5 @@
 """Local, append-only snapshots of environment metadata and project associations."""
+from layout import site_dir
 from pathlib import Path
 import json
 import secrets
@@ -18,7 +19,7 @@ def package_origins(env):
         for p in sorted((root / "conda-meta").glob("*.json")):
             if len(p.stem.rsplit("-", 2)) == 3:
                 builds.append(p.stem)
-    for p in sorted((root / "Lib/site-packages").glob("*.dist-info/direct_url.json")):
+    for p in sorted((site_dir(root)).glob("*.dist-info/direct_url.json")):
         data = json.loads(p.read_text(encoding="utf-8-sig"))
         url = urlsplit(data.get("url", ""))
         item = dict(distribution=p.parent.stem, scheme=url.scheme,

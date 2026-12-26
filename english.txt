@@ -477,3 +477,14 @@ Python 使用情況|Python usage
 最近 50 筆 · 跨專案|Latest 50 across projects
 其他時段觀察到的變更|Changes observed between runs
 此環境不支援自動檢查點。|Automatic checkpoint unavailable.
+請直接輸入完整路徑。|Enter the full path manually.
+系統 Python 僅供檢視，請使用專案虛擬環境。|System Python is read-only. Use a project virtual environment.
+專案環境與目前作業系統不相容，請使用另一個目錄。|This project environment is incompatible with the current OS. Use a different directory.
+找不到圖形終端機，請使用 py-cuff run。|No graphical terminal available. Use py-cuff run.
+請在終端機調整環境變數。|Set environment variables in your shell.
+輸入完整的 Python 執行檔路徑確認，Enter 取消|Type the full Python executable path to confirm, Enter to cancel
+輸入完整的 Python 執行檔路徑確認|Type the full Python executable path to confirm
+請重新檢查依賴並輸入完整的 Python 執行檔路徑。|Check dependencies again and enter the full Python executable path.
+找不到 Python|Python executable not found
+找不到 uv，請在「路徑管理」指定位置。|Set the path to uv in Paths.
+請先在「路徑管理」設定 uv。|Set the path to uv in Paths first.

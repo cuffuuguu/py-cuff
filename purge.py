@@ -1,4 +1,5 @@
 """Explicit path-only archival and permanent removal. Never used by automatic cleanup."""
+from layout import BIN, site_dir, standard_link
 from pathlib import Path
 import os
 import secrets
@@ -42,17 +43,17 @@ def _validate(ws, supplied):
         raise ValueError(f"Project files in environment root: {path}")
     if live["kind"] == "venv":
         if (path.name.lower() not in {".venv", "venv"} or Path(env["project"]) != path.parent
-                or not (path / "Scripts").is_dir() or (path / "conda-meta").exists()):
+                or not (path / BIN).is_dir() or (path / "conda-meta").exists()):
             raise ValueError(f"Not a project venv: {path}")
     elif path.parent.name.lower() != "envs" or (path / "envs").exists():
         raise ValueError(f"Not a named Conda child environment: {path}")
-    if not live["version"] or not (path / "Lib/site-packages").is_dir():
+    if not live["version"] or not (site_dir(path)).is_dir():
         raise ValueError(f"Cannot identify Python installation: {path}")
     # Refuse unreadable directories, nested checkouts and links outside the target.
-    for p in (path, path / "Lib", path / "Lib/site-packages", path / "Scripts"):
+    for p in (path, site_dir(path).parent, site_dir(path), path / BIN):
         if p.resolve(strict=True) != p:
             raise ValueError(f"Unexpected link: {p}")
-    with os.scandir(path / "Lib/site-packages") as entries:
+    with os.scandir(site_dir(path)) as entries:
         list(entries)
     st = path.stat()
     return dict(env, **live), (st.st_dev, st.st_ino)
@@ -65,6 +66,8 @@ def _tree_check(root):
         with os.scandir(current) as entries:
             for item in entries:
                 if item.is_symlink():
+                    if standard_link(root, Path(item.path)):
+                        continue
                     raise ValueError(f"Link inside environment: {item.path}")
                 if item.is_dir(follow_symlinks=False):
                     if (getattr(item.stat(follow_symlinks=False), "st_file_attributes", 0)
